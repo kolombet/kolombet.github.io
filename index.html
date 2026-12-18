@@ -1,73 +1,7 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Free items to give away. Call to ask what's available.">
-  <title>Giveaway</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100svh;
-      display: grid;
-      place-items: center;
-      padding: 1.5rem;
-      background: #e9eee0;
-      color: #21392f;
-      font: 1.125rem/1.55 system-ui, sans-serif;
-    }
-    main {
-      width: min(100%, 44rem);
-      padding: clamp(2rem, 8vw, 5rem);
-      border: 1px solid #a4ad98;
-      border-radius: 1rem;
-      background: #faf8ef;
-    }
-    h1 {
-      margin: 0;
-      font: 500 clamp(3rem, 12vw, 6rem)/1 Georgia, serif;
-      letter-spacing: -.055em;
-    }
-    p { max-width: 27ch; margin: 1.25rem 0 1.75rem; }
-    article { margin: 2rem 0; border-top: 1px solid #a4ad98; padding-top: 1.5rem; }
-    h2 { margin: 0; font-size: 1.35rem; }
-    article p { max-width: none; margin: .5rem 0; }
-    article img { display: block; width: 100%; height: auto; margin: 1rem 0 0; border-radius: .4rem; }
-    .call {
-      display: inline-block;
-      padding: .75rem 1rem;
-      border-radius: .4rem;
-      background: #21392f;
-      color: #fff;
-      font-weight: 650;
-      text-decoration: none;
-    }
-    .call:hover { background: #38594a; }
-    a:focus-visible { outline: 3px solid #38594a; outline-offset: 4px; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>Giveaway</h1>
-    <article>
-      <h2>JYSK LIMFJORDEN bed, 140 × 200 cm</h2>
-      <p>Free. Oak-effect bed frame with three drawers. Mattress included.</p>
-      <p>Sheets and pillows are not included.</p>
-      <a href="https://jysk.dk/sovevaerelse/senge/sengerammer-sengebunde-og-lameller/sengerammer/sengeramme-limfjorden-140x200-vild-natur-egefarve">See the bed frame on JYSK</a>
-    </article>
-    <article>
-      <h2>IKEA BILLY / OXBERG bookcases</h2>
-      <p>Free. Three full-width bookcases and one half-width bookcase, all with glass-panel doors.</p>
-      <p>Full-width model: 80 × 30 × 202 cm.</p>
-      <a href="https://www.ikea.com/dk/da/p/billy-oxberg-reol-med-lager-vitlager-hvid-s69281776/">See the full-width model on IKEA</a>
-    </article>
-    <article>
-      <h2>IKEA mini wardrobe</h2>
-      <p>Free. White wardrobe with an open hanging area, drawers and a lower cabinet.</p>
-      <img src="./ikea-mini-wardrobe.jpg" width="960" height="1280" alt="White IKEA wardrobe with an open hanging area above drawers and a lower cabinet">
-    </article>
-    <a class="call" href="tel:+4540769699">Call +45 40 76 96 99</a>
-  </main>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oxy XMB</title><style>html, body { margin: 0; background: #000; }</style></head>
+<body><canvas id="canvas" tabindex="0"></canvas>
+<script src="oxy2.js"></script>
+<script>startOxyScene({module: 'xmb/xmb_web_scene.js', screens: {desktop: '1280x720'}, canvas: document.getElementById('canvas'), fit: true});</script>
+</body></html>

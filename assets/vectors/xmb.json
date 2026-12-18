@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "shapes": {
+    "terminal": {
+      "code": 1,
+      "width": 24,
+      "height": 24
+    },
+    "programs": {
+      "code": 2,
+      "width": 24,
+      "height": 24
+    },
+    "running": {
+      "code": 3,
+      "width": 24,
+      "height": 24
+    },
+    "games": {
+      "code": 4,
+      "width": 24,
+      "height": 24
+    },
+    "audio": {
+      "code": 5,
+      "width": 24,
+      "height": 24
+    },
+    "apps": {
+      "code": 6,
+      "width": 24,
+      "height": 24
+    },
+    "system": {
+      "code": 7,
+      "width": 24,
+      "height": 24
+    },
+    "rect": {
+      "code": 8,
+      "width": 1,
+      "height": 1
+    },
+    "disc": {
+      "code": 9,
+      "width": 2,
+      "height": 2
+    },
+    "roundrect": {
+      "code": 10,
+      "width": 100,
+      "height": 100,
+      "slice": 30
+    }
+  }
+}
