@@ -1,0 +1,425 @@
+// @ts-check
+'use strict';
+// Ladder & Luck: the knight climbs a tower, floor by floor, until skeletons take his last heart. Ported from wengine's
+// games/ladder. A round is dealt whole (replay.js), then played out by round_runner.js; this file only draws it.
+import {createCoinFlights, coinsY, rowY, slotX, SLOTS, SPARKS, TIER} from './games/ladder/coin_flights.js';
+import {createDebris, CAPACITY, SETTINGS} from './games/ladder/debris.js';
+import {COLUMNS, createHearts, HEART_SIZE} from './games/ladder/hearts.js';
+import {PARTS} from './games/ladder/knight_rig.js';
+import {createRagdoll, PART_NAMES, toKnight} from './games/ladder/ragdoll.js';
+import {generateExtraFloors, JACKPOT_VALUES, LIVES, TIERS} from './games/ladder/replay.js';
+import {buildEntities, CHEST_Y_OFFSET, coinScale, createRound, createView, ENEMY_X_POS, EXTRA_FLOORS, FLOOR_SHIFT, floorY,
+  PLAYER_SCALE, STAGE_SCALE, STAGE_X, STAGE_Y} from './games/ladder/round_runner.js';
+import {BET_LEVELS, bet, createSession, formatMoney, play, stepBet, winnings} from './games/ladder/session.js';
+import {buildDebrisWalls, buildTowerBoxes} from './games/ladder/tower.js';
+
+/** @typedef {import('./games/ladder/round_runner.js').Entity} Entity */
+/** @typedef {import('./games/ladder/replay.js').Tier} Tier */
+/**
+ * One round's tower; the next roll replaces it.
+ * @typedef {object} Tower
+ * @property {import('./games/ladder/round_runner.js').View} view @property {(Entity | undefined)[]} places by floor * 4 + pos
+ * @property {number} bet what its amounts are shown at: its round's, whatever the next one will be
+ * @property {number} floors drawn, those above the round's end included
+ * @property {ReturnType<typeof createDebris>} debris @property {ReturnType<typeof createRound> | null} round null: only to look at
+ * @property {ReturnType<typeof createRagdoll> | null} ragdoll
+ */
+
+export const WIDTH = 1080, HEIGHT = 1920;
+const ROOT = 'assets/games/ladder/';
+/** Floors with nodes, reused as the camera climbs: twice what the 1080x1920 screen shows, for taller windows. */
+const ROWS = 14;
+const PREVIEW_FLOORS = 12;
+const FAST_FORWARD = 20, BET_LEAVES_MS = 300, COIN_FRAME_MS = 1000 / 24;
+const CONTROLS_Y = 576, HEARTS_Y = 764, BAR_HEIGHT = 146;
+/** The tower's art is TOWER_WIDTH wide; the original's sky, clouds, hills and ground stop short of a tall screen's ends. */
+const TOWER_WIDTH = 720, SKY_BOTTOM = 1056, GROUND_BOTTOM = floorY(0) + 85, BEYOND = 2400;
+const WHITE = 'ladder/white.png', WHITE_SIZE = 8, COIN_SIZE = 120, BONE_WIDTH = 99;
+const quad = [0, 1, 2, 0, 2, 3];
+
+/** @type {OxyScene | null} */
+let scene = null;
+/** @type {ReturnType<typeof createSession>} */
+let session;
+/** @type {Tower} */
+let tower;
+/** @type {ReturnType<typeof createHearts>} */
+let hearts;
+/** @type {ReturnType<typeof createCoinFlights>} */
+let coins;
+/** @type {(() => void) | null} */
+let offResize = null;
+let cash = 0, fast = false, rollQueued = false, shownBalance = 0, betLeavesIn = 0, clock = 0, coinFrame = -1, rounds = 0;
+/** @type {number[]} the floor each row of nodes shows */
+let rowFloor = [];
+/** @type {string[]} what each place's nodes show, so a node is set only when it changes */
+let placeShows = [];
+let animShown = 0;
+/** @type {Map<string, string>} text on screen, by node */
+const texts = new Map();
+/** @type {number[]} */
+let heartColumns = [];
+/** @type {number[]} */
+let trailSerial = [];
+const debrisCoins = new Float32Array(CAPACITY * 6), debrisBones = new Float32Array(CAPACITY * 6), sparkData = new Float32Array(SPARKS * 6);
+
+/** @returns {OxyAssetSpec} */
+export function assets() {
+  return {
+    atlases: {ladder: {image: ROOT + 'ladder.png', json: ROOT + 'ladder.json'},
+      gen: {image: 'assets/atlases/generated_linear.png', json: 'assets/atlases/generated_linear.json'}},
+    fonts: {hud: {slug: 'assets/fonts/hud.slug'}},
+    spine: {ladder_knight: {json: ROOT + 'knight.json', atlasJson: 'ladder', prefix: 'ladder/knight/'},
+      ladder_skeleton: {json: ROOT + 'skeleton_quick.json', atlasJson: 'ladder', prefix: 'ladder/skeleton_quick/'}},
+  };
+}
+
+/**
+ * `seed` makes every round that one (a round of wengine's `?seed=`); `session` fixes the series of rounds, which
+ * otherwise starts from the host's own seed; `roll=1` starts the first round by itself.
+ * @param {Record<string, string>} params
+ */
+export async function build(params = {}) {
+  dispose();
+  await oxy.assets.load(assets());
+  const sessionSeed = Number(params.session ?? params.hostSeed ?? 1) >>> 0;
+  session = createSession({sessionSeed, fixedSeed: params.seed === undefined ? null : Number(params.seed) >>> 0});
+  hearts = createHearts(LIVES);
+  coins = createCoinFlights(1, popSlot);
+  cash = 0; fast = rollQueued = false; shownBalance = session.balance; betLeavesIn = clock = 0; coinFrame = -1; rounds = 0;
+  rowFloor = Array(ROWS).fill(-1); placeShows = Array(ROWS * 4).fill('');
+  heartColumns = Array(LIVES).fill(COLUMNS); trailSerial = coins.flights.map(() => 0);
+  texts.clear();
+
+  const root = oxy.scene().container('screen').position(WIDTH / 2, HEIGHT / 2);
+  root.sprite('backdrop', WHITE).anchor(.5, .5).tint(0).end();
+  buildTower(root);
+  coins.flights.forEach((_, i) => root.trail(`tail_${i}`, {maxPoints: 48, width: 24, lifetime: 380,
+    shape: {width: 'taper_to_tail', alpha: 'taper_to_tail'}}).blending('add').end());
+  root.batch('sparks', 'ladder/spark.png', SPARKS).blending('add').end();
+  coins.flights.forEach((_, i) => root.sprite(`flight_${i}`, 'ladder/coin/00.png').anchor(.5, .5).renderable(false).end());
+  buildHud(root);
+  scene = root.end().mount();
+
+  scene.node('roll_plate').interactive().on('pointerdown', roll);
+  scene.node('bet_plus').interactive().on('click', () => changeBet(1));
+  scene.node('bet_minus').interactive().on('click', () => changeBet(-1));
+  offResize = oxy.view.resize.add(layout);
+  layout();
+  showTower(generateExtraFloors(sessionSeed, 0, PREVIEW_FLOORS));
+  showBet();
+  if (params.roll) startRound();
+  draw();
+  return scene;
+}
+
+/** @template P @param {OxyBuilderNode<P>} root */
+function buildTower(root) {
+  const stage = root.container('tower').position(STAGE_X, STAGE_Y).scale(STAGE_SCALE);
+  /** @template Q @param {OxyBuilderNode<Q>} parent @param {string} name @param {number} y @param {number} tint */
+  const fill = (parent, name, y, tint) =>
+    parent.sprite(name, WHITE).anchor(0, 0).position(0, y).scale(TOWER_WIDTH / WHITE_SIZE, BEYOND / WHITE_SIZE).tint(tint).end();
+  fill(stage, 'sky_high', -BEYOND, 0x266cf1); // the colours of the sky's first and last rows
+  fill(stage, 'sky_low', SKY_BOTTOM, 0x4d99fb);
+  stage.sprite('sky', 'ladder/bg1.png').anchor(0, 0).scale(2).end();
+  for (const [name, frame, height] of /** @type {[string, string, number][]} */ ([['far', 'bg2', 358], ['near', 'bg3', 345]]))
+    stage.container(name).scale(2).sprite(`${name}_art`, `ladder/${frame}.png`).anchor(0, 0).end()
+      .sprite(`${name}_low`, `ladder/${frame}_low.png`).anchor(0, 0).position(0, height).scale(1, BEYOND / 4).end().end();
+  const world = stage.container('world');
+  fill(world, 'earth', GROUND_BOTTOM, 0x0b010c);
+  world.sprite('ground', 'ladder/floor_zero.png').anchor(0, 0).position(0, floorY(0) - 146).end();
+  for (let r = 0; r < ROWS; r++) world.sprite(`floor_${r}`, 'ladder/floor.png').anchor(0, 0).renderable(false).end();
+  world.sprite('roof', 'ladder/floor_top.png').anchor(0, 0).end();
+  for (let r = 0; r < ROWS; r++) for (let p = 0; p < 4; p++) {
+    world.spine(`skeleton_${r}_${p}`, 'ladder_skeleton').scale(p < 2 ? -PLAYER_SCALE : PLAYER_SCALE, PLAYER_SCALE)
+      .animation('idle').renderable(false).end();
+    world.sprite(`coin_${r}_${p}`, 'ladder/coin/00.png').anchor(.5, .5).renderable(false).end();
+  }
+  world.spine('knight', 'ladder_knight').scale(PLAYER_SCALE).animation('idle').end();
+  const corpse = world.container('corpse').renderable(false);
+  for (const name of PART_NAMES) {
+    const {o, vertices, uvs, indices} = PARTS[name];
+    corpse.mesh(`part_${name}`, `ladder/knight/${name}.png`, {vertices: vertices.map((v, i) => v - o[i % 2]), uvs, indices})
+      .position(o[0], o[1]).end();
+  }
+  corpse.end();
+  world.batch('debris_coins', 'ladder/coin/00.png', CAPACITY).end();
+  world.batch('debris_bones', 'ladder/skeleton_quick/bone.png', CAPACITY).end();
+  for (let r = 0; r < ROWS; r++) for (let p = 0; p < 4; p++)
+    world.vectorText(`label_${r}_${p}`, 'hud', '', {size: 18, capacity: 8, alignX: .5, alignY: .5}).renderable(false).end();
+  world.end();
+  stage.end();
+}
+
+/** @template P @param {OxyBuilderNode<P>} root */
+function buildHud(root) {
+  root.vectorText('cash', 'hud', '$0', {size: 44, capacity: 16}).position(-520, -750).tint(0xffd700).end();
+  for (const tier of TIERS) {
+    const {side, color, frames, scale} = TIER[tier];
+    root.vectorText(`prize_${tier}`, 'hud', '', {size: 30, capacity: 32, alignX: side < 0 ? 0 : 1, alignY: .5})
+      .position(side * 520, rowY(tier)).tint(color).end();
+    for (let i = 0; i < SLOTS; i++)
+      root.sprite(`shard_${tier}_${i}`, frames + 'empty.png').anchor(.5, .5).scale(scale).alpha(.55).position(slotX(tier, i), coinsY(tier)).end();
+  }
+  const row = root.container('hearts').position(0, HEARTS_Y);
+  for (let i = 0; i < LIVES; i++) {
+    const heart = row.container(`heart_${i}`).pivot(HEART_SIZE / 2, HEART_SIZE / 2);
+    heart.sprite(`heart_empty_${i}`, 'ladder/heart.png').anchor(0, 0).tint(0x3a3f52).end();
+    heart.mesh(`heart_full_${i}`, 'ladder/heart.png', heartShape(COLUMNS)).tint(0xff4d6d).end();
+    heart.sprite(`heart_flash_${i}`, 'ladder/heart.png').anchor(0, 0).alpha(0).end();
+    heart.end();
+  }
+  row.end();
+  const button = root.container('roll').position(0, CONTROLS_Y).scale(.75);
+  button.sprite('roll_plate', 'ladder/spin_button_circle.png').anchor(.5, .5).end();
+  button.sprite('roll_icon', 'ladder/spin_button_icon.png').anchor(.5, .5).scale(.6).end();
+  button.vectorText('roll_bet', 'hud', '', {size: 49, capacity: 12, alignX: .5, alignY: .5}).alpha(0).end();
+  button.end();
+  for (const [name, x] of /** @type {[string, number][]} */ ([['bet_minus', -274], ['bet_plus', 284]]))
+    root.container(`${name}_box`).position(x, CONTROLS_Y - 26).scale(.75)
+      .sprite(name, 'ladder/bet_button_square.png').anchor(.5, .5).end()
+      .sprite(`${name}_icon`, `ladder/${name}_icon.png`).anchor(.5, .5).end().end();
+  const bar = root.container('bar');
+  bar.sprite('bar_plate', WHITE).anchor(.5, 0).scale(WIDTH / WHITE_SIZE, BAR_HEIGHT / WHITE_SIZE).tint(0x0c0e18).alpha(.75).end();
+  for (const [name, title, x] of /** @type {[string, string, number][]} */ ([['balance', 'BALANCE', -240], ['bet', 'BET', 240]])) {
+    bar.vectorText(`${name}_title`, 'hud', title, {size: 34, alignX: .5, alignY: .5}).position(x, 46).tint(0x9aa0b4).end();
+    bar.vectorText(`${name}_value`, 'hud', '', {size: 46, capacity: 20, alignX: .5, alignY: .5}).position(x, 98).end();
+  }
+  bar.end();
+}
+
+/** The filled part of a heart, `columns` of its pixels wide. @param {number} columns @returns {OxyMeshGeometry} */
+function heartShape(columns) {
+  const u = columns / COLUMNS, x = u * HEART_SIZE;
+  return {vertices: [0, 0, x, 0, x, HEART_SIZE, 0, HEART_SIZE], uvs: [0, 0, u, 0, u, 1, 0, 1], indices: quad};
+}
+
+/** The bar keeps to the window's bottom edge and its full width; black fills the sides of a wide one. */
+function layout() {
+  const {width, height} = oxy.view;
+  if (!scene || !width || !height) return;
+  const scale = Math.min(width / WIDTH, height / HEIGHT);
+  scene.node('bar').setPosition(0, height / scale / 2 - BAR_HEIGHT);
+  scene.node('backdrop').setScale(width / scale / WHITE_SIZE, height / scale / WHITE_SIZE);
+  scene.node('bar_plate').setScale(width / scale / WHITE_SIZE, BAR_HEIGHT / WHITE_SIZE);
+}
+
+/** @param {import('./games/ladder/replay.js').Floor[]} floors @param {import('./games/ladder/replay.js').Replay} [replay] */
+function showTower(floors, replay) {
+  const view = createView(buildEntities(floors));
+  /** @type {(Entity | undefined)[]} */
+  const places = [];
+  for (const e of view.entities) places[e.floor * 4 + e.pos] = e;
+  const debris = createDebris(1, buildDebrisWalls(floors.length));
+  node('roof').setPosition(77, floorY(floors.length) - 146 + 102);
+  node('corpse').setRenderable(false);
+  node('knight').setRenderable(true).animation('idle');
+  animShown = 0;
+  rowFloor.fill(-1);
+  tower = {view, places, bet: bet(session), floors: floors.length, debris, ragdoll: null, round: replay ? createRound(view, replay, {
+    setHud(hud) { hearts.set(hud.lives); cash = hud.cash; },
+    coinFlight: coins.launch, debris: debris.burst}) : null};
+}
+
+const playing = () => Boolean(tower.round && !tower.round.done);
+
+/** Rolling during a round plays the rest of it fast, then starts the next. */
+function roll() {
+  oxy.tween.scale('roll').start(.75).to(.675, 90, 'cubicOut').to(.75, 180, 'backOut');
+  if (playing()) { fast = rollQueued = true; return; }
+  startRound();
+}
+function startRound() {
+  rollQueued = fast = false;
+  const dealt = play(session);
+  if (!dealt) return;
+  const {replay} = dealt;
+  console.log(`[ladder] round ${++rounds}: seed ${replay.seed}, bet ${formatMoney(dealt.bet)}`);
+  betLeavesIn = BET_LEAVES_MS;
+  coins.clear();
+  showTower([...replay.floors, ...generateExtraFloors(replay.seed, replay.floors.length, EXTRA_FLOORS)], replay);
+  showBet();
+}
+function endRound() {
+  shownBalance = session.balance;
+  betLeavesIn = 0;
+  showBet();
+  if (rollQueued) startRound();
+}
+/** @param {number} by */
+function changeBet(by) {
+  if (playing() || !stepBet(session, by)) return;
+  if (!tower.round) { tower.bet = bet(session); placeShows.fill(''); } // a tower only to look at follows the bet
+  showBet();
+  // The button shows the new bet for a moment.
+  oxy.tween.alpha('roll_icon').start(0).delay(1000).to(1, 1);
+  oxy.tween.alpha('roll_bet').start(1).delay(1000).to(0, 1);
+}
+function showBet() {
+  const amount = bet(session), free = !playing();
+  setText('bet_value', formatMoney(amount));
+  setText('roll_bet', formatMoney(amount));
+  for (const tier of TIERS) {
+    const dollars = winnings(JACKPOT_VALUES[tier], amount) / 1000000, name = tier.toUpperCase();
+    const prize = `$${String(dollars).replace(/\B(?=(\d{3})+$)/g, ',')}`;
+    setText(`prize_${tier}`, TIER[tier].side < 0 ? `${name} ${prize}` : `${prize} ${name}`);
+  }
+  node('bet_plus_box').setAlpha(free && session.betIndex < BET_LEVELS.length - 1 ? 1 : .5);
+  node('bet_minus_box').setAlpha(free && session.betIndex > 0 ? 1 : .5);
+}
+/** @param {Tier} tier @param {number} slot */
+function popSlot(tier, slot) {
+  const {scale} = TIER[tier];
+  oxy.tween.scale(`shard_${tier}_${slot}`).start(scale * 1.6).to(scale, 350, 'cubicOut');
+}
+
+/** @param {number} dtMs */
+export function update(dtMs) {
+  if (!scene) return;
+  if (oxy.key('Space')) roll();
+  const ms = dtMs * (fast ? FAST_FORWARD : 1);
+  clock += dtMs;
+  if (betLeavesIn > 0 && (betLeavesIn -= dtMs) <= 0) shownBalance -= bet(session);
+  const was = playing();
+  tower.round?.update(ms);
+  tower.debris.update(ms, tower.view.cameraOffset);
+  if (tower.view.playerDead && !tower.ragdoll) die();
+  tower.ragdoll?.update(ms);
+  coins.update(dtMs);
+  hearts.update(dtMs);
+  if (was && !playing()) endRound();
+  draw();
+}
+
+/** The parts take over from the skeleton in the pose it is in. */
+function die() {
+  const {view} = tower, {playerX: x, playerY: y, playerScaleX: sx} = view;
+  tower.ragdoll = createRagdoll(buildTowerBoxes(view.playerFloor).map(b => toKnight(b, x, y, sx, PLAYER_SCALE)),
+    view.playerDeadDir * Math.sign(sx));
+  node('knight').setRenderable(false);
+  node('corpse').setRenderable(true).setPosition(x, y).setScale(sx, PLAYER_SCALE);
+}
+
+/** @param {string} name */
+const node = name => /** @type {OxyScene} */ (scene).node(name);
+/** @param {string} name @param {string} text */
+function setText(name, text) {
+  if (texts.get(name) === text) return;
+  texts.set(name, text);
+  node(name).text(text);
+}
+const frameName = (/** @type {string} */ folder, /** @type {number} */ i) => `${folder}${String(i).padStart(2, '0')}.png`;
+/** The coin's current frame; every coin turns together. @param {Tier} [tier] */
+const coinKey = (tier = 'max') => frameName(TIER[tier].frames, coinFrame % TIER[tier].count);
+
+function draw() {
+  const {view} = tower, frame = Math.floor(clock / COIN_FRAME_MS), turned = frame !== coinFrame;
+  coinFrame = frame;
+  node('far').setPosition(0, 45 + view.cameraOffset * .2);
+  node('near').setPosition(0, 295 + view.cameraOffset * .4);
+  node('world').setPosition(0, view.cameraOffset);
+  drawFloors(turned);
+  if (!tower.ragdoll) {
+    const knight = node('knight').setPosition(view.playerX, view.playerY).setScale(view.playerScaleX, PLAYER_SCALE);
+    if (animShown !== view.playerAnimSerial) {
+      animShown = view.playerAnimSerial;
+      knight.animation(view.playerAnim, {loop: view.playerAnim !== 'swing', mix: 0});
+    }
+  } else for (const name of PART_NAMES) {
+    const p = tower.ragdoll.parts[name];
+    node(`part_${name}`).setPosition(p.x, p.y).setRotation(p.rotation);
+  }
+  drawDebris();
+  drawFlights();
+  drawHud();
+}
+
+/** Rows of nodes follow the camera: row r shows the one floor on screen (or near it) whose number is r modulo ROWS. @param {boolean} turned */
+function drawFloors(turned) {
+  const first = Math.max(0, Math.floor((tower.view.cameraOffset - ROWS / 2 * FLOOR_SHIFT) / FLOOR_SHIFT));
+  for (let i = 0; i < ROWS; i++) {
+    const floor = first + i, r = floor % ROWS, fresh = rowFloor[r] !== floor;
+    if (fresh) {
+      rowFloor[r] = floor;
+      // Floor 0 is the ground's own sprite, and above the last floor is the roof.
+      node(`floor_${r}`).setPosition(0, floorY(floor) - 146).setRenderable(floor > 0 && floor < tower.floors);
+    }
+    for (let p = 0; p < 4; p++) {
+      const at = r * 4 + p, e = tower.places[floor * 4 + p];
+      const shows = !e || e.consumed ? '' : e.kind !== 'monster' ? 'coin' : e.dying ? 'death' : 'idle';
+      const coin = shows === 'coin';
+      const label = !coin || !e ? '' : e.kind === 'money' ? formatMoney(winnings(e.value, tower.bet)) : e.shard === 'max' ? '[max]' : '';
+      if (fresh || placeShows[at] !== shows) {
+        placeShows[at] = shows;
+        const skeleton = node(`skeleton_${r}_${p}`).setRenderable(shows !== '' && !coin).setPosition(ENEMY_X_POS[p], floorY(floor));
+        if (shows === 'idle' || shows === 'death') skeleton.animation(shows, {loop: shows === 'idle', mix: 0});
+        node(`coin_${r}_${p}`).setRenderable(coin).setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setScale(coinScale(e?.shard));
+        node(`label_${r}_${p}`).setRenderable(label !== '').setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET);
+        if (label) setText(`label_${r}_${p}`, label);
+        if (coin) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
+      } else if (coin && turned) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
+    }
+  }
+}
+
+/** @param {Float32Array} data @param {number} i @param {number} x @param {number} y @param {number} rotation @param {number} scale @param {number} alpha @param {number} tint */
+function put(data, i, x, y, rotation, scale, alpha, tint) {
+  const at = i * 6;
+  data[at] = x; data[at + 1] = y; data[at + 2] = rotation; data[at + 3] = scale; data[at + 4] = alpha; data[at + 5] = tint;
+}
+function drawDebris() {
+  let nCoins = 0, nBones = 0;
+  for (const b of tower.debris.bodies) {
+    if (b.phase === 'free') continue;
+    if (b.kind === 'coins') put(debrisCoins, nCoins++, b.x, b.y, 0, SETTINGS.coins.radius * 2 / COIN_SIZE, b.alpha, 0xffffff);
+    else put(debrisBones, nBones++, b.x, b.y, b.rotation, SETTINGS.bones.radius * 2 / BONE_WIDTH, b.alpha, 0xffffff);
+  }
+  node('debris_coins').setSprites(debrisCoins, nCoins);
+  node('debris_bones').setSprites(debrisBones, nBones);
+}
+function drawFlights() {
+  coins.flights.forEach((f, i) => {
+    const flying = f.phase === 'fly', coin = node(`flight_${i}`).setRenderable(flying);
+    if (!flying) return;
+    const tail = node(`tail_${i}`);
+    if (trailSerial[i] !== f.serial) { trailSerial[i] = f.serial; tail.clearPoints().trail({tint: TIER[f.tier].color}); }
+    tail.pushPoint(f.x, f.y);
+    coin.setPosition(f.x, f.y).setScale(f.scale).setFrame(coinKey(f.tier));
+  });
+  let n = 0;
+  for (const s of coins.sparks) if (s.life > 0) {
+    const left = s.life / s.maxLife;
+    put(sparkData, n++, s.x, s.y, 0, s.size * (.4 + .6 * left), left, s.tint);
+  }
+  node('sparks').setSprites(sparkData, n);
+}
+function drawHud() {
+  setText('cash', formatMoney(winnings(cash, tower.bet)));
+  setText('balance_value', formatMoney(shownBalance));
+  for (const tier of TIERS) for (let i = 0; i < SLOTS; i++) {
+    const has = i < coins.shown[tier], key = `shard_${tier}_${i}`, frame = has ? frameName(TIER[tier].frames, 0) : TIER[tier].frames + 'empty.png';
+    if (texts.get(key) === frame) continue;
+    texts.set(key, frame);
+    node(key).setFrame(frame).setAlpha(has ? 1 : .55);
+  }
+  hearts.hearts.forEach((h, i) => {
+    node(`heart_${i}`).setPosition((i - (LIVES - 1) / 2) * 99 + h.offsetX, 0).setScale(h.scale);
+    node(`heart_flash_${i}`).setAlpha(h.flash);
+    if (heartColumns[i] === h.columns) return;
+    heartColumns[i] = h.columns;
+    node(`heart_full_${i}`).setGeometry(heartShape(h.columns));
+  });
+}
+
+export function snapshot() {
+  if (!scene) return null;
+  const {view} = tower;
+  return {playing: playing(), floor: view.playerFloor, playerX: view.playerX, cameraOffset: view.cameraOffset, anim: view.playerAnim,
+    dead: view.playerDead, cash, balance: shownBalance, bet: bet(session), floors: tower.floors, rounds,
+    lives: hearts.hearts.filter(h => h.full).length, shards: {...coins.shown}};
+}
+export function dispose() {
+  offResize?.();
+  offResize = null;
+  scene = null;
+}

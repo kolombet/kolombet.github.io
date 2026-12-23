@@ -1,0 +1,201 @@
+// @ts-check
+// How a round plays out over time: walking, climbing, swinging, collecting, the camera. Ported from wengine's
+// games/ladder/src/game/roundRunner.ts with its timings and order; no oxy and no drawing, the scene draws `view`.
+//
+// The original awaits promises. Here the script is a generator that yields once per frame, so a round depends on the
+// dt sequence alone, not on when a host runs its microtasks. tests/test_ladder.mjs replays the original's frames.
+import {initialLine, stepLine} from './replay.js';
+
+/** @typedef {import('./replay.js').Floor} Floor */
+/** @typedef {import('./replay.js').Step} Step */
+/** @typedef {import('./replay.js').Tier} Tier */
+/** @typedef {Generator<void, void, number>} Script yields for the next frame's ms */
+
+// The tower is drawn in its own units, scaled and moved into a 1080x1920 screen whose origin is the centre.
+export const STAGE_X = -540, STAGE_Y = -1000, STAGE_SCALE = 1.5;
+export const FLOOR_SHIFT = 186;
+export const PLAYER_BASE_Y = 932, PLAYER_LADDER_X = 355, PLAYER_SCALE = .3;
+export const ENEMY_X_POS = [170, 250, 470, 550];
+export const CHEST_Y_OFFSET = -44;
+/** A skeleton's ribs: bones thrown from its feet would start inside the floor. */
+export const BONE_BURST_Y_OFFSET = -60;
+export const EXTRA_FLOORS = 10;
+export const COIN_FLY_MS = 900;
+/** Long enough to fall down the ladder shaft and settle. */
+export const PLAYER_DEATH_MS = 4000;
+
+const CAMERA_START_FLOOR = 3;
+const SPEED = 3, CLIMB_SPEED = 2 * SPEED, WALK_SPEED = 90 * SPEED * 1.3;
+const ENEMY_WIDTH = 60, ENEMY_PIVOT_LEFT = 30, PLAYER_2_ENEMY_DIST = 40;
+const SKELETON_EXPLODE_MS = 300;
+/** How hard the dying knight is thrown at the shaft: from the inner places he already stands over it. */
+const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
+
+/**
+ * @typedef {object} Entity
+ * @property {number} id @property {number} floor @property {number} pos 0..3, left to right
+ * @property {'monster' | 'money' | 'shard'} kind @property {number} value a money chest's score @property {boolean} consumed
+ * @property {boolean} dying @property {Tier} [shard]
+ */
+/** @typedef {'idle' | 'walk' | 'climb' | 'swing'} PlayerAnim */
+/**
+ * @typedef {object} View
+ * @property {number} playerX @property {number} playerY @property {number} playerScaleX positive faces left
+ * @property {PlayerAnim} playerAnim @property {number} playerAnimSerial grows when the clip starts again
+ * @property {number} playerFloor @property {boolean} playerDead
+ * @property {number} playerDeadDir the throw: its sign the direction, its size the strength
+ * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities
+ */
+/** @typedef {{lives: number, cash: number, jackpots: import('./replay.js').Jackpots}} Hud */
+/** @typedef {{tier: Tier, x: number, y: number, scale: number}} CoinFlight in screen units */
+/**
+ * @typedef {object} Host
+ * @property {(hud: Hud) => void} setHud @property {(line: string) => void} [log]
+ * @property {(flight: CoinFlight) => void} coinFlight
+ * @property {(kind: 'coins' | 'bones', x: number, y: number) => void} debris in tower units
+ */
+
+/** @param {number} outcome @returns {number} */
+export const outcomeToPos = outcome => outcome < 0 ? outcome + 2 : outcome + 1;
+/** @param {number} floor */
+export const floorY = floor => PLAYER_BASE_Y - floor * FLOOR_SHIFT;
+/** The tier coins are drawn smaller than the plain one, which also stands for `max`. @param {Tier} [shard] */
+export const coinScale = shard => shard && shard !== 'max' ? 1 : .5;
+/** @param {number} x @param {number} y @param {number} cameraOffset */
+export const toScreen = (x, y, cameraOffset) => ({x: STAGE_X + STAGE_SCALE * x, y: STAGE_Y + STAGE_SCALE * (y + cameraOffset)});
+
+/** @param {Floor[]} floors @returns {Entity[]} */
+export function buildEntities(floors) {
+  return floors.flatMap(f => f.cells.map(c => {
+    /** @type {Entity} */
+    const e = {id: c.cellId, floor: f.floorIndex, pos: outcomeToPos(c.position), kind: 'monster', value: 0, consumed: false, dying: false};
+    if (c.chestType === 'money') { e.kind = 'money'; e.value = c.value ?? 0; }
+    if (c.chestType === 'shard') { e.kind = 'shard'; e.shard = c.shard; }
+    return e;
+  }));
+}
+
+/** @param {Entity[]} entities @returns {View} */
+export const createView = entities => ({playerX: PLAYER_LADDER_X, playerY: PLAYER_BASE_Y, playerScaleX: PLAYER_SCALE,
+  playerAnim: 'idle', playerAnimSerial: 0, playerFloor: 0, playerDead: false, playerDeadDir: 1, currentFloor: 0,
+  cameraOffset: 0, entities});
+
+/** @param {number} ms @returns {Script} */
+function* delay(ms) {
+  let elapsed = 0;
+  do elapsed += yield; while (elapsed < ms);
+}
+/** @param {number} from @param {number} to @param {number} ms @param {(v: number) => void} set @returns {Script} */
+function* tween(from, to, ms, set) {
+  if (ms <= 0) { set(to); return; }
+  let t = 0, elapsed = 0;
+  do {
+    elapsed += yield;
+    t = Math.min(elapsed / ms, 1);
+    set(from + (to - from) * t);
+  } while (t < 1);
+}
+/** Runs both until both are over. @param {Script} a @param {Script} b @returns {Script} */
+function* together(a, b) {
+  let aDone = a.next().done, bDone = b.next().done;
+  while (!aDone || !bDone) {
+    const dt = yield;
+    if (!aDone) aDone = a.next(dt).done;
+    if (!bDone) bDone = b.next(dt).done;
+  }
+}
+
+/**
+ * @param {View} view @param {import('./replay.js').Replay} replay @param {Host} host
+ * @returns {{done: boolean, update: (dtMs: number) => void}}
+ */
+export function createRound(view, replay, host) {
+  /** @param {PlayerAnim} name */
+  const animate = name => { view.playerAnim = name; view.playerAnimSerial++; };
+  /** @param {import('./replay.js').Standing} s */
+  const showStanding = s => host.setHud({lives: s.livesAfter, cash: s.cashBalanceAfter, jackpots: {...s.jackpotsCollectedAfter}});
+  /** @param {Step} step */
+  const sync = step => { showStanding(step); host.log?.(stepLine(step)); };
+
+  /** @param {number} x @returns {Script} */
+  function* walkTo(x) {
+    view.playerScaleX = x > view.playerX ? -PLAYER_SCALE : PLAYER_SCALE;
+    animate('walk');
+    yield* tween(view.playerX, x, Math.abs(x - view.playerX) / WALK_SPEED * 1000, v => { view.playerX = v; });
+  }
+  /** @returns {Script} */
+  function* climb() {
+    animate('climb');
+    yield* delay(500 / CLIMB_SPEED);
+    yield* tween(view.playerY, view.playerY - FLOOR_SHIFT, 2000 / CLIMB_SPEED - 33, v => { view.playerY = v; });
+    yield* delay(500 / CLIMB_SPEED);
+    view.playerFloor++;
+    animate('idle');
+  }
+  /** The camera waits until he is a few floors up. @returns {Script} */
+  function* scroll() {
+    if (view.currentFloor >= CAMERA_START_FLOOR)
+      yield* tween(view.cameraOffset, view.cameraOffset + FLOOR_SHIFT, 1500 / SPEED, v => { view.cameraOffset = v; });
+    view.currentFloor++;
+  }
+  /** @param {Entity} monster @param {Step} step @returns {Script} */
+  function* fight(monster, step) {
+    animate('swing');
+    yield* delay(600 / SPEED);
+    sync(step);
+    if (step.livesAfter <= 0) { // the last heart: the monster stays, the knight comes apart
+      view.playerDeadDir = (view.playerX > PLAYER_LADDER_X ? -1 : 1) * DEATH_THROW_BY_SLOT[monster.pos];
+      view.playerDead = true;
+      yield* delay(PLAYER_DEATH_MS);
+      return;
+    }
+    monster.dying = true;
+    yield* delay(SKELETON_EXPLODE_MS);
+    host.debris('bones', ENEMY_X_POS[monster.pos], floorY(monster.floor) + BONE_BURST_Y_OFFSET);
+    yield* delay(800 - SKELETON_EXPLODE_MS);
+    monster.consumed = true;
+    yield* delay(200 / SPEED);
+    animate('idle');
+  }
+  /** @param {Entity} chest @param {Step} step @returns {Script} */
+  function* collect(chest, step) {
+    animate('swing');
+    yield* delay(800 / SPEED);
+    sync(step);
+    chest.consumed = true;
+    const x = ENEMY_X_POS[chest.pos], y = floorY(chest.floor) + CHEST_Y_OFFSET;
+    if (chest.shard) host.coinFlight({tier: chest.shard, ...toScreen(x, y, view.cameraOffset), scale: coinScale(chest.shard) * STAGE_SCALE});
+    else host.debris('coins', x, y);
+    yield* delay(400 / SPEED);
+    animate('idle');
+    if (chest.shard) yield* delay(COIN_FLY_MS); // it lands in the HUD before the next step
+  }
+  /** @param {Step} step @returns {Script} */
+  function* play(step) {
+    if (step.outcome === 0) {
+      if (Math.abs(PLAYER_LADDER_X - view.playerX) >= 1) { yield* walkTo(PLAYER_LADDER_X); animate('idle'); }
+      yield* together(climb(), scroll());
+      sync(step);
+      return;
+    }
+    const pos = outcomeToPos(step.outcome);
+    const target = view.entities.find(e => e.floor === view.playerFloor && e.pos === pos && !e.consumed);
+    if (!target) { sync(step); return; }
+    const left = ENEMY_X_POS[pos] - ENEMY_PIVOT_LEFT;
+    yield* walkTo(left < view.playerX ? left + ENEMY_WIDTH + PLAYER_2_ENEMY_DIST : left - PLAYER_2_ENEMY_DIST);
+    yield* target.kind === 'monster' ? fight(target, step) : collect(target, step);
+  }
+  /** @returns {Script} */
+  function* script() {
+    yield* delay(800);
+    for (const step of replay.steps) { yield* play(step); yield* delay(1000); }
+  }
+
+  showStanding(replay.initial);
+  host.log?.(initialLine(replay.initial));
+  const running = script();
+  const round = {done: Boolean(running.next().done), update(/** @type {number} */ dtMs) {
+    if (!round.done) round.done = Boolean(running.next(dtMs).done);
+  }};
+  return round;
+}

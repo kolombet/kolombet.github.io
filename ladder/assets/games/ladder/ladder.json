@@ -1,0 +1,1365 @@
+{
+ "meta": {
+  "width": 2048,
+  "height": 1460,
+  "image": "ladder.png"
+ },
+ "frames": {
+  "ladder/bet_button_square.png": {
+   "sourceSize": {
+    "w": 181,
+    "h": 181
+   },
+   "frame": {
+    "x": 2,
+    "y": 883,
+    "w": 181,
+    "h": 181
+   }
+  },
+  "ladder/bet_minus_icon.png": {
+   "sourceSize": {
+    "w": 181,
+    "h": 181
+   },
+   "frame": {
+    "x": 187,
+    "y": 883,
+    "w": 181,
+    "h": 181
+   }
+  },
+  "ladder/bet_plus_icon.png": {
+   "sourceSize": {
+    "w": 181,
+    "h": 181
+   },
+   "frame": {
+    "x": 372,
+    "y": 883,
+    "w": 181,
+    "h": 181
+   }
+  },
+  "ladder/bg1.png": {
+   "sourceSize": {
+    "w": 360,
+    "h": 528
+   },
+   "frame": {
+    "x": 2,
+    "y": 2,
+    "w": 360,
+    "h": 528
+   }
+  },
+  "ladder/bg2.png": {
+   "sourceSize": {
+    "w": 360,
+    "h": 358
+   },
+   "frame": {
+    "x": 1414,
+    "y": 2,
+    "w": 360,
+    "h": 358
+   }
+  },
+  "ladder/bg2_low.png": {
+   "sourceSize": {
+    "w": 360,
+    "h": 2
+   },
+   "frame": {
+    "x": 1454,
+    "y": 1404,
+    "w": 360,
+    "h": 2
+   }
+  },
+  "ladder/bg3.png": {
+   "sourceSize": {
+    "w": 360,
+    "h": 345
+   },
+   "frame": {
+    "x": 2,
+    "y": 534,
+    "w": 360,
+    "h": 345
+   }
+  },
+  "ladder/bg3_low.png": {
+   "sourceSize": {
+    "w": 360,
+    "h": 2
+   },
+   "frame": {
+    "x": 2,
+    "y": 1453,
+    "w": 360,
+    "h": 2
+   }
+  },
+  "ladder/coin/00.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 935,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/01.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1059,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/02.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1183,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/03.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1307,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/04.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1431,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/05.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1555,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/06.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1679,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/07.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1803,
+    "y": 883,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/08.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 2,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/09.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 126,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/10.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 250,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/11.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 374,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/12.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 498,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/13.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 622,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/14.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 746,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/15.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 870,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/16.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 994,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/17.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1118,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/18.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1242,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/19.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1366,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/20.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1490,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/21.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1614,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/22.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1738,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/23.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 1862,
+    "y": 1068,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/24.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 2,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/25.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 126,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/26.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 250,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/27.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 374,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/28.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 498,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/29.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 622,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin/empty.png": {
+   "sourceSize": {
+    "w": 120,
+    "h": 120
+   },
+   "frame": {
+    "x": 746,
+    "y": 1192,
+    "w": 120,
+    "h": 120
+   }
+  },
+  "ladder/coin_bronze/00.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1010,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/01.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1058,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/02.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1106,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/03.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1154,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/04.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1202,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/05.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1250,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/06.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1298,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/07.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1346,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/08.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1394,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/09.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1442,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/10.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1490,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/11.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1538,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/12.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1586,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/13.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1634,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/14.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1682,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/15.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1730,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_bronze/empty.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1778,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/00.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1826,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/01.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1874,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/02.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1922,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/03.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1970,
+    "y": 1316,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/04.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 2,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/05.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 50,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/06.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 98,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/07.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 146,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/08.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 194,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/09.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 242,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/10.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 290,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/11.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 338,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/12.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 386,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/13.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 434,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/14.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 482,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/15.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 530,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_gold/empty.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 578,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/00.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 626,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/01.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 674,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/02.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 722,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/03.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 770,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/04.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 818,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/05.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 866,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/06.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 914,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/07.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 962,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/08.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1010,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/09.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1058,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/10.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1106,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/11.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1154,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/12.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1202,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/13.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1250,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/14.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1298,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/15.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1346,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/coin_silver/empty.png": {
+   "sourceSize": {
+    "w": 44,
+    "h": 45
+   },
+   "frame": {
+    "x": 1394,
+    "y": 1404,
+    "w": 44,
+    "h": 45
+   }
+  },
+  "ladder/floor.png": {
+   "sourceSize": {
+    "w": 720,
+    "h": 186
+   },
+   "frame": {
+    "x": 1282,
+    "y": 534,
+    "w": 720,
+    "h": 186
+   }
+  },
+  "ladder/floor_top.png": {
+   "sourceSize": {
+    "w": 567,
+    "h": 84
+   },
+   "frame": {
+    "x": 2,
+    "y": 1316,
+    "w": 567,
+    "h": 84
+   }
+  },
+  "ladder/floor_zero.png": {
+   "sourceSize": {
+    "w": 720,
+    "h": 231
+   },
+   "frame": {
+    "x": 558,
+    "y": 534,
+    "w": 720,
+    "h": 231
+   }
+  },
+  "ladder/heart.png": {
+   "sourceSize": {
+    "w": 77,
+    "h": 77
+   },
+   "frame": {
+    "x": 775,
+    "y": 1316,
+    "w": 77,
+    "h": 77
+   }
+  },
+  "ladder/knight/HEad.png": {
+   "sourceSize": {
+    "w": 121,
+    "h": 103
+   },
+   "frame": {
+    "x": 1108,
+    "y": 1192,
+    "w": 121,
+    "h": 103
+   }
+  },
+  "ladder/knight/Larm.png": {
+   "sourceSize": {
+    "w": 62,
+    "h": 83
+   },
+   "frame": {
+    "x": 573,
+    "y": 1316,
+    "w": 62,
+    "h": 83
+   }
+  },
+  "ladder/knight/Lfoot.png": {
+   "sourceSize": {
+    "w": 70,
+    "h": 97
+   },
+   "frame": {
+    "x": 1233,
+    "y": 1192,
+    "w": 70,
+    "h": 97
+   }
+  },
+  "ladder/knight/Lleg.png": {
+   "sourceSize": {
+    "w": 49,
+    "h": 68
+   },
+   "frame": {
+    "x": 908,
+    "y": 1316,
+    "w": 49,
+    "h": 68
+   }
+  },
+  "ladder/knight/Lshoulder.png": {
+   "sourceSize": {
+    "w": 96,
+    "h": 89
+   },
+   "frame": {
+    "x": 1307,
+    "y": 1192,
+    "w": 96,
+    "h": 89
+   }
+  },
+  "ladder/knight/Rarm.png": {
+   "sourceSize": {
+    "w": 48,
+    "h": 77
+   },
+   "frame": {
+    "x": 856,
+    "y": 1316,
+    "w": 48,
+    "h": 77
+   }
+  },
+  "ladder/knight/Rfoot.png": {
+   "sourceSize": {
+    "w": 88,
+    "h": 86
+   },
+   "frame": {
+    "x": 1407,
+    "y": 1192,
+    "w": 88,
+    "h": 86
+   }
+  },
+  "ladder/knight/Rhand.png": {
+   "sourceSize": {
+    "w": 51,
+    "h": 83
+   },
+   "frame": {
+    "x": 639,
+    "y": 1316,
+    "w": 51,
+    "h": 83
+   }
+  },
+  "ladder/knight/Rleg.png": {
+   "sourceSize": {
+    "w": 45,
+    "h": 65
+   },
+   "frame": {
+    "x": 961,
+    "y": 1316,
+    "w": 45,
+    "h": 65
+   }
+  },
+  "ladder/knight/Rshoulder.png": {
+   "sourceSize": {
+    "w": 77,
+    "h": 79
+   },
+   "frame": {
+    "x": 694,
+    "y": 1316,
+    "w": 77,
+    "h": 79
+   }
+  },
+  "ladder/knight/Sword.png": {
+   "sourceSize": {
+    "w": 234,
+    "h": 109
+   },
+   "frame": {
+    "x": 870,
+    "y": 1192,
+    "w": 234,
+    "h": 109
+   }
+  },
+  "ladder/knight/chest.png": {
+   "sourceSize": {
+    "w": 117,
+    "h": 159
+   },
+   "frame": {
+    "x": 557,
+    "y": 883,
+    "w": 117,
+    "h": 159
+   }
+  },
+  "ladder/knight/sword_path.png": {
+   "sourceSize": {
+    "w": 188,
+    "h": 262
+   },
+   "frame": {
+    "x": 366,
+    "y": 534,
+    "w": 188,
+    "h": 262
+   }
+  },
+  "ladder/skeleton_quick/bone.png": {
+   "sourceSize": {
+    "w": 99,
+    "h": 138
+   },
+   "frame": {
+    "x": 832,
+    "y": 883,
+    "w": 99,
+    "h": 138
+   }
+  },
+  "ladder/skeleton_quick/skeleton.png": {
+   "sourceSize": {
+    "w": 302,
+    "h": 367
+   },
+   "frame": {
+    "x": 366,
+    "y": 2,
+    "w": 302,
+    "h": 367
+   }
+  },
+  "ladder/spark.png": {
+   "sourceSize": {
+    "w": 150,
+    "h": 150
+   },
+   "frame": {
+    "x": 678,
+    "y": 883,
+    "w": 150,
+    "h": 150
+   }
+  },
+  "ladder/spin_button_circle.png": {
+   "sourceSize": {
+    "w": 367,
+    "h": 367
+   },
+   "frame": {
+    "x": 672,
+    "y": 2,
+    "w": 367,
+    "h": 367
+   }
+  },
+  "ladder/spin_button_icon.png": {
+   "sourceSize": {
+    "w": 367,
+    "h": 367
+   },
+   "frame": {
+    "x": 1043,
+    "y": 2,
+    "w": 367,
+    "h": 367
+   }
+  },
+  "ladder/white.png": {
+   "sourceSize": {
+    "w": 8,
+    "h": 8
+   },
+   "frame": {
+    "x": 1442,
+    "y": 1404,
+    "w": 8,
+    "h": 8
+   }
+  }
+ }
+}
