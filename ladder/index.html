@@ -8,7 +8,20 @@
 </head>
 <body>
 <!-- Engine bundles come from the Oxy SDK (npm run sync-engine). -->
+<!-- Each published version is a folder of its own, so a phone's cache cannot mix the files of two. -->
+<script>
+const showError = text => {
+  const box = document.body.appendChild(document.createElement('pre'));
+  box.style.cssText = 'position:fixed;inset:0 0 auto;z-index:9;margin:0;padding:12px;background:#300;color:#fff;font:14px monospace;white-space:pre-wrap';
+  box.textContent = `Ladder & Luck could not start. Please reload.\n\n${text}\n\n${navigator.userAgent}`;
+};
+const logError = console.error;
+console.error = (...args) => { logError(...args); showError(args.map(String).join(' ')); };
+addEventListener('error', e => showError(e.message || `cannot load ${e.target?.src}`), true);
+addEventListener('unhandledrejection', e => showError(String(e.reason)));
+</script>
+<base href="b-dfdd33b/">
 <script src="oxy2.js"></script>
-<script>startOxyScene({module: 'scripts/ladder_scene.js', screens: {desktop: '1080x1920', mobile: '1080x1920'}});</script>
+<script>startOxyScene({module: 'b-dfdd33b/scripts/ladder_scene.js', screens: {desktop: '1080x1920', mobile: '1080x1920'}});</script>
 </body>
 </html>
