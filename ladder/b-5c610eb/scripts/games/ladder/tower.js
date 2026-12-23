@@ -8,7 +8,7 @@ import {FLOOR_SHIFT, PLAYER_BASE_Y, floorY} from './round_runner.js';
 const LEFT = 119, RIGHT = 605;              // the inside of the outer walls, measured on floor.png
 const PASSAGE_LEFT = 301, PASSAGE_RIGHT = 409; // the ladder's hole in every floor
 const SLAB_DEPTH = 60;
-/** The camera does not follow the dead knight: this is as far as he can fall and still land on screen. */
+/** The camera does not follow the dead knight: this is as far as he fell in the original, to land on its screen. */
 export const MAX_FALL_STOREYS = 5;
 
 /** The ground has no hole, and there is a ceiling: nothing thrown leaves. @param {number} floors @returns {Wall[]} */
@@ -24,9 +24,8 @@ export function buildDebrisWalls(floors) {
   return walls;
 }
 
-/** What is around a knight who dies on `floor`; the floor that must stop him has no hole. @param {number} floor @returns {Box[]} */
-export function buildTowerBoxes(floor) {
-  const lowest = Math.max(0, floor - MAX_FALL_STOREYS);
+/** What is around a knight who dies on `floor`; the floor that must stop him has no hole. @param {number} floor @param {number} [lowest] @returns {Box[]} */
+export function buildTowerBoxes(floor, lowest = Math.max(0, floor - MAX_FALL_STOREYS)) {
   /** @type {Box[]} */
   const boxes = [];
   for (let i = floor; i >= lowest; i--) {

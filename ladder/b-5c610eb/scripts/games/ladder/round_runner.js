@@ -24,13 +24,19 @@ export const COIN_FLY_MS = 900;
 /** Long enough to fall down the ladder shaft and settle. */
 export const PLAYER_DEATH_MS = 4000;
 
-const CAMERA_START_FLOOR = 3;
+/** The camera stands still while he climbs this many floors, then goes up by as many: his floor becomes the lowest. */
+export const PAGE_FLOORS = 4;
+const PAGE_MS = 900;
+const CAMERA_START_FLOOR = 3; // the original's camera: from here on it follows every floor
 const SPEED = 3, CLIMB_SPEED = 2 * SPEED, WALK_SPEED = 90 * SPEED * 1.3;
 const ENEMY_WIDTH = 60, ENEMY_PIVOT_LEFT = 30, PLAYER_2_ENEMY_DIST = 40;
 const SKELETON_EXPLODE_MS = 300;
 /** Both swing alike: the blade lands 340 ms in, and the clip has 330 ms more. A heart is lost 200 ms into the knight's
  * swing, so a skeleton starts this much before him to land then, and is itself struck this much after. */
 const BLADE_LANDS_MS = 140, STRIKE_REST_MS = 330;
+/** The compass before a move: it turns, then quivers on its direction for the last SETTLE_MS of the pause. */
+const SETTLE_MS = 260, TURNS = 2, QUIVER = .22;
+
 /** How hard the dying knight is thrown at the shaft: from the inner places he already stands over it. */
 const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
 
@@ -47,8 +53,10 @@ const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
  * @property {PlayerAnim} playerAnim @property {number} playerAnimSerial grows when the clip starts again
  * @property {number} playerFloor @property {boolean} playerDead
  * @property {number} playerDeadDir the throw: its sign the direction, its size the strength
- * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities
+ * @property {number} page the lowest floor the camera shows, or is on its way to
+ * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities @property {Compass} compass
  */
+/** @typedef {{shown: boolean, landed: boolean, angle: number}} Compass where he goes next: 0 up, a quarter turn right, minus one left */
 /** @typedef {{lives: number, cash: number, jackpots: import('./replay.js').Jackpots}} Hud */
 /** @typedef {{tier: Tier, x: number, y: number, scale: number}} CoinFlight in screen units */
 /**
@@ -81,7 +89,7 @@ export function buildEntities(floors) {
 /** @param {Entity[]} entities @returns {View} */
 export const createView = entities => ({playerX: PLAYER_LADDER_X, playerY: PLAYER_BASE_Y, playerScaleX: PLAYER_SCALE,
   playerAnim: 'idle', playerAnimSerial: 0, playerFloor: 0, playerDead: false, playerDeadDir: 1, currentFloor: 0,
-  cameraOffset: 0, entities});
+  page: 0, cameraOffset: 0, entities, compass: {shown: false, landed: false, angle: 0}});
 
 /** @param {number} ms @returns {Script} */
 function* delay(ms) {
@@ -110,9 +118,10 @@ function* together(a, b) {
 
 /**
  * @param {View} view @param {import('./replay.js').Replay} replay @param {Host} host
+ * @param {boolean} [originalCamera] as the original's, for the tests that hold a round to its recording
  * @returns {{done: boolean, update: (dtMs: number) => void}}
  */
-export function createRound(view, replay, host) {
+export function createRound(view, replay, host, originalCamera = false) {
   /** @param {PlayerAnim} name */
   const animate = name => { view.playerAnim = name; view.playerAnimSerial++; };
   /** @param {import('./replay.js').Standing} s */
@@ -135,7 +144,15 @@ export function createRound(view, replay, host) {
     view.playerFloor++;
     animate('idle');
   }
-  /** The camera waits until he is a few floors up. @returns {Script} */
+  /** Up to the next floors, once he stands on the last of these. @returns {Script} */
+  function* turnPage() {
+    view.currentFloor++;
+    if (view.playerFloor < view.page + PAGE_FLOORS) return;
+    const from = view.cameraOffset;
+    view.page = view.playerFloor;
+    yield* tween(0, 1, PAGE_MS, t => { view.cameraOffset = from + PAGE_FLOORS * FLOOR_SHIFT * t * t * (3 - 2 * t); });
+  }
+  /** The original's: it waits until he is a few floors up. @returns {Script} */
   function* scroll() {
     if (view.currentFloor >= CAMERA_START_FLOOR)
       yield* tween(view.cameraOffset, view.cameraOffset + FLOOR_SHIFT, 1500 / SPEED, v => { view.cameraOffset = v; });
@@ -183,7 +200,8 @@ export function createRound(view, replay, host) {
   function* play(step) {
     if (step.outcome === 0) {
       if (Math.abs(PLAYER_LADDER_X - view.playerX) >= 1) { yield* walkTo(PLAYER_LADDER_X); animate('idle'); }
-      yield* together(climb(), scroll());
+      if (originalCamera) yield* together(climb(), scroll());
+      else { yield* climb(); yield* turnPage(); }
       sync(step);
       return;
     }
@@ -197,10 +215,27 @@ export function createRound(view, replay, host) {
     yield* together(walkTo(x), strike(target, early));
     yield* fight(target, step);
   }
+  /** Waits, while the compass finds out where he goes next. @param {number} ms @param {Step | undefined} next @returns {Script} */
+  function* pause(ms, next) {
+    if (!next) { yield* delay(ms); return; }
+    const {compass} = view, to = Math.sign(next.outcome) * Math.PI / 2, spin = ms - SETTLE_MS;
+    const from = compass.angle % (2 * Math.PI) - TURNS * 2 * Math.PI;
+    compass.shown = true; compass.landed = false; compass.angle = from;
+    let elapsed = 0;
+    do {
+      elapsed += yield;
+      compass.landed = elapsed >= spin;
+      const settling = Math.min((elapsed - spin) / SETTLE_MS, 1);
+      compass.angle = compass.landed ? to + QUIVER * Math.sin(settling * Math.PI * 3) * (1 - settling)
+        : to + (from - to) * (1 - elapsed / spin) ** 2;
+    } while (elapsed < ms);
+    compass.angle = to;
+    compass.shown = false;
+  }
   /** @returns {Script} */
   function* script() {
-    yield* delay(800);
-    for (const step of replay.steps) { yield* play(step); yield* delay(1000); }
+    yield* pause(800, replay.steps[0]);
+    for (const [i, step] of replay.steps.entries()) { yield* play(step); yield* pause(1000, replay.steps[i + 1]); }
   }
 
   showStanding(replay.initial);

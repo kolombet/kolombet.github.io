@@ -28,7 +28,7 @@ const COLLECT_MS = 500, FADE_MS = 350;
 const MAX_SUBSTEPS = 32;
 /** Below this impact speed nothing bounces, or a resting body would buzz. */
 const REST_SPEED = 80;
-/** The cash counter, in screen units. */
+/** The cash counter, in screen units: where the original has it. */
 const COLLECT_X = -380, COLLECT_Y = -780;
 
 /** @param {number} seed @param {Wall[]} walls */
@@ -54,9 +54,9 @@ export function createDebris(seed, walls) {
         b.rotation = set.spins ? randomRange(rng, 0, Math.PI * 2) : 0;
       }
     },
-    /** @param {number} ms @param {number} cameraOffset the counter stays on screen, the tower scrolls */
-    update(ms, cameraOffset) {
-      const tx = (COLLECT_X - STAGE_X) / STAGE_SCALE, ty = (COLLECT_Y - STAGE_Y) / STAGE_SCALE - cameraOffset;
+    /** @param {number} ms @param {number} cameraOffset the counter stays on screen, the tower scrolls @param {number} [counterY] */
+    update(ms, cameraOffset, counterY = COLLECT_Y) {
+      const tx = (COLLECT_X - STAGE_X) / STAGE_SCALE, ty = (counterY - STAGE_Y) / STAGE_SCALE - cameraOffset;
       for (const b of bodies) {
         if (b.phase === 'free') continue;
         if (b.phase === 'collect') {
