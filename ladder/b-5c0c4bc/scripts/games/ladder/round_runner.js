@@ -246,3 +246,28 @@ export function createRound(view, replay, host, originalCamera = false) {
   }};
   return round;
 }
+
+/** Up to `times` steps at once, no further than to the next stage's first moment or the knight's death.
+ * @param {View} view @param {number} times @param {() => void} step @returns {boolean} whether it can go on like this */
+export function fastForward(view, times, step) {
+  const {page, playerDead} = view;
+  while (times-- > 0) {
+    step();
+    if (view.page !== page || view.playerDead !== playerDead) return false;
+  }
+  return true;
+}
+
+/** The jackpot coins still to be won on the stage he is on: on the floors it began with, from his own up.
+ * @param {View} view @returns {Tier[]} from the lowest */
+export function coinsLeft(view) {
+  /** @type {Tier[]} */
+  const tiers = [];
+  for (const {shard, consumed, floor} of view.entities)
+    if (shard && !consumed && floor >= view.playerFloor && floor < view.page + PAGE_FLOORS) tiers.push(shard);
+  return tiers;
+}
+
+/** Whether a jackpot coin has got away: he is climbing off its floor, has left it, or died there. @param {View} view @param {Entity} e */
+export const gotAway = (view, e) => Boolean(e.shard) && !e.consumed
+  && (e.floor < view.playerFloor || (e.floor === view.playerFloor && (view.playerDead || view.playerAnim === 'climb')));

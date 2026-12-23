@@ -24,13 +24,14 @@ export function buildDebrisWalls(floors) {
   return walls;
 }
 
-/** What is around a knight who dies on `floor`; the floor that must stop him has no hole. @param {number} floor @param {number} [lowest] @returns {Box[]} */
-export function buildTowerBoxes(floor, lowest = Math.max(0, floor - MAX_FALL_STOREYS)) {
+/** What is around a knight who dies on `floor`. The lowest stops him, having no hole; or it is `open`, and he falls out of
+ * the tower through it. @param {number} floor @param {number} [lowest] @param {boolean} [open] @returns {Box[]} */
+export function buildTowerBoxes(floor, lowest = Math.max(0, floor - MAX_FALL_STOREYS), open = false) {
   /** @type {Box[]} */
   const boxes = [];
   for (let i = floor; i >= lowest; i--) {
     const top = floorY(i), bottom = top + SLAB_DEPTH;
-    if (i === lowest) boxes.push({left: LEFT, top, right: RIGHT, bottom});
+    if (i === lowest && !open) boxes.push({left: LEFT, top, right: RIGHT, bottom});
     else boxes.push({left: LEFT, top, right: PASSAGE_LEFT, bottom}, {left: PASSAGE_RIGHT, top, right: RIGHT, bottom});
   }
   const top = floorY(floor), bottom = floorY(lowest) + SLAB_DEPTH;
