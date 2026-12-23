@@ -35,6 +35,11 @@ const CONTROLS_Y = 576, HEARTS_Y = 764, BAR_HEIGHT = 146;
 /** The tower's art is TOWER_WIDTH wide; the original's sky, clouds, hills and ground stop short of a tall screen's ends. */
 const TOWER_WIDTH = 720, SKY_BOTTOM = 1056, GROUND_BOTTOM = floorY(0) + 85, BEYOND = 2400;
 const WHITE = 'ladder/white.png', WHITE_SIZE = 8, COIN_SIZE = 120, BONE_WIDTH = 99;
+/** A chest's amount, in tower units: on the coin's lower edge, so the coin turns above it. A long one is drawn smaller, to
+ * stay off its neighbour's. */
+const LABEL_SIZE = 30, LABEL_WIDTH = 76, LABEL_Y = -17;
+/** The jackpots' names: their coins' metals, bright enough to read on brick and on cloud. @type {Record<Tier, number>} */
+const PRIZE_COLOR = {mini: 0xffb06a, mega: 0xd3e4ff, ultra: 0xffdc4a, max: 0xb4f43c};
 const quad = [0, 1, 2, 0, 2, 3];
 
 /** @type {OxyScene | null} */
@@ -68,7 +73,7 @@ export function assets() {
   return {
     atlases: {ladder: {image: ROOT + 'ladder.png', json: ROOT + 'ladder.json'},
       gen: {image: 'assets/atlases/generated_linear.png', json: 'assets/atlases/generated_linear.json'}},
-    fonts: {hud: {slug: 'assets/fonts/hud.slug'}},
+    fonts: {gold: {json: ROOT + 'font_gold.json', frame: 'ladder/font_gold.png'}, plain: {json: ROOT + 'font_plain.json', frame: 'ladder/font_plain.png'}},
     spine: {ladder_knight: {json: ROOT + 'knight.json', atlasJson: 'ladder', prefix: 'ladder/knight/'},
       ladder_skeleton: {json: ROOT + 'skeleton_quick.json', atlasJson: 'ladder', prefix: 'ladder/skeleton_quick/'}},
   };
@@ -146,18 +151,18 @@ function buildTower(root) {
   world.batch('debris_coins', 'ladder/coin/00.png', CAPACITY).end();
   world.batch('debris_bones', 'ladder/skeleton_quick/bone.png', CAPACITY).end();
   for (let r = 0; r < ROWS; r++) for (let p = 0; p < 4; p++)
-    world.vectorText(`label_${r}_${p}`, 'hud', '', {size: 18, capacity: 8, alignX: .5, alignY: .5}).renderable(false).end();
+    world.bitmapText(`label_${r}_${p}`, 'gold', '', {size: LABEL_SIZE, capacity: 8, alignX: .5, alignY: .5}).renderable(false).end();
   world.end();
   stage.end();
 }
 
 /** @template P @param {OxyBuilderNode<P>} root */
 function buildHud(root) {
-  root.vectorText('cash', 'hud', '$0', {size: 44, capacity: 16}).position(-520, -750).tint(0xffd700).end();
+  root.bitmapText('cash', 'gold', '$0', {size: 76, capacity: 16, alignY: .5}).position(-514, -752).end();
   for (const tier of TIERS) {
-    const {side, color, frames, scale} = TIER[tier];
-    root.vectorText(`prize_${tier}`, 'hud', '', {size: 30, capacity: 32, alignX: side < 0 ? 0 : 1, alignY: .5})
-      .position(side * 520, rowY(tier)).tint(color).end();
+    const {side, frames, scale} = TIER[tier];
+    root.bitmapText(`prize_${tier}`, 'plain', '', {size: 44, capacity: 32, alignX: side < 0 ? 0 : 1, alignY: .5})
+      .position(side * 514, rowY(tier)).tint(PRIZE_COLOR[tier]).end();
     for (let i = 0; i < SLOTS; i++)
       root.sprite(`shard_${tier}_${i}`, frames + 'empty.png').anchor(.5, .5).scale(scale).alpha(.55).position(slotX(tier, i), coinsY(tier)).end();
   }
@@ -173,7 +178,7 @@ function buildHud(root) {
   const button = root.container('roll').position(0, CONTROLS_Y).scale(.75);
   button.sprite('roll_plate', 'ladder/spin_button_circle.png').anchor(.5, .5).end();
   button.sprite('roll_icon', 'ladder/spin_button_icon.png').anchor(.5, .5).scale(.6).end();
-  button.vectorText('roll_bet', 'hud', '', {size: 49, capacity: 12, alignX: .5, alignY: .5}).alpha(0).end();
+  button.bitmapText('roll_bet', 'plain', '', {size: 62, capacity: 12, alignX: .5, alignY: .5}).alpha(0).end();
   button.end();
   for (const [name, x] of /** @type {[string, number][]} */ ([['bet_minus', -274], ['bet_plus', 284]]))
     root.container(`${name}_box`).position(x, CONTROLS_Y - 26).scale(.75)
@@ -182,8 +187,8 @@ function buildHud(root) {
   const bar = root.container('bar');
   bar.sprite('bar_plate', WHITE).anchor(.5, 0).scale(WIDTH / WHITE_SIZE, BAR_HEIGHT / WHITE_SIZE).tint(0x0c0e18).alpha(.75).end();
   for (const [name, title, x] of /** @type {[string, string, number][]} */ ([['balance', 'BALANCE', -240], ['bet', 'BET', 240]])) {
-    bar.vectorText(`${name}_title`, 'hud', title, {size: 34, alignX: .5, alignY: .5}).position(x, 46).tint(0x9aa0b4).end();
-    bar.vectorText(`${name}_value`, 'hud', '', {size: 46, capacity: 20, alignX: .5, alignY: .5}).position(x, 98).end();
+    bar.bitmapText(`${name}_title`, 'plain', title, {size: 36, alignX: .5, alignY: .5}).position(x, 46).tint(0x9aa0b4).end();
+    bar.bitmapText(`${name}_value`, 'plain', '', {size: 56, capacity: 20, alignX: .5, alignY: .5}).position(x, 98).end();
   }
   bar.end();
 }
@@ -348,7 +353,7 @@ function drawFloors(turned) {
       const at = r * 4 + p, e = tower.places[floor * 4 + p];
       const shows = !e || e.consumed ? '' : e.kind !== 'monster' ? 'coin' : e.dying ? 'death' : e.striking ? 'attack' : 'idle';
       const coin = shows === 'coin';
-      const label = !coin || !e ? '' : e.kind === 'money' ? formatMoney(winnings(e.value, tower.bet)) : e.shard === 'max' ? '[max]' : '';
+      const label = !coin || !e ? '' : e.kind === 'money' ? formatMoney(winnings(e.value, tower.bet)) : e.shard === 'max' ? 'MAX' : '';
       if (fresh || placeShows[at] !== shows) {
         placeShows[at] = shows;
         const skeleton = node(`skeleton_${r}_${p}`).setRenderable(shows !== '' && !coin).setPosition(ENEMY_X_POS[p], floorY(floor));
@@ -357,8 +362,12 @@ function drawFloors(turned) {
         const facesLeft = shows === 'death' || shows === 'attack' ? tower.view.playerX < ENEMY_X_POS[p] : p > 1;
         skeleton.setScale(facesLeft ? PLAYER_SCALE : -PLAYER_SCALE, PLAYER_SCALE);
         node(`coin_${r}_${p}`).setRenderable(coin).setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setScale(coinScale(e?.shard));
-        node(`label_${r}_${p}`).setRenderable(label !== '').setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET);
-        if (label) setText(`label_${r}_${p}`, label);
+        node(`label_${r}_${p}`).setRenderable(label !== '').setPosition(ENEMY_X_POS[p], floorY(floor) + LABEL_Y);
+        if (label) {
+          setText(`label_${r}_${p}`, label);
+          const text = node(`label_${r}_${p}`);
+          text.setScale(Math.min(1, LABEL_WIDTH / text.textSize().width));
+        }
         if (coin) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
       } else if (coin && turned) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
     }
