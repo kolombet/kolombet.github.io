@@ -28,6 +28,9 @@ const CAMERA_START_FLOOR = 3;
 const SPEED = 3, CLIMB_SPEED = 2 * SPEED, WALK_SPEED = 90 * SPEED * 1.3;
 const ENEMY_WIDTH = 60, ENEMY_PIVOT_LEFT = 30, PLAYER_2_ENEMY_DIST = 40;
 const SKELETON_EXPLODE_MS = 300;
+/** Both swing alike: the blade lands 340 ms in, and the clip has 330 ms more. A heart is lost 200 ms into the knight's
+ * swing, so a skeleton starts this much before him to land then, and is itself struck this much after. */
+const BLADE_LANDS_MS = 140, STRIKE_REST_MS = 330;
 /** How hard the dying knight is thrown at the shaft: from the inner places he already stands over it. */
 const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
 
@@ -35,7 +38,7 @@ const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
  * @typedef {object} Entity
  * @property {number} id @property {number} floor @property {number} pos 0..3, left to right
  * @property {'monster' | 'money' | 'shard'} kind @property {number} value a money chest's score @property {boolean} consumed
- * @property {boolean} dying @property {Tier} [shard]
+ * @property {boolean} striking a monster, swinging at the knight @property {boolean} dying @property {Tier} [shard]
  */
 /** @typedef {'idle' | 'walk' | 'climb' | 'swing'} PlayerAnim */
 /**
@@ -68,7 +71,7 @@ export const toScreen = (x, y, cameraOffset) => ({x: STAGE_X + STAGE_SCALE * x, 
 export function buildEntities(floors) {
   return floors.flatMap(f => f.cells.map(c => {
     /** @type {Entity} */
-    const e = {id: c.cellId, floor: f.floorIndex, pos: outcomeToPos(c.position), kind: 'monster', value: 0, consumed: false, dying: false};
+    const e = {id: c.cellId, floor: f.floorIndex, pos: outcomeToPos(c.position), kind: 'monster', value: 0, consumed: false, striking: false, dying: false};
     if (c.chestType === 'money') { e.kind = 'money'; e.value = c.value ?? 0; }
     if (c.chestType === 'shard') { e.kind = 'shard'; e.shard = c.shard; }
     return e;
@@ -138,19 +141,25 @@ export function createRound(view, replay, host) {
       yield* tween(view.cameraOffset, view.cameraOffset + FLOOR_SHIFT, 1500 / SPEED, v => { view.cameraOffset = v; });
     view.currentFloor++;
   }
+  /** @param {Entity} monster @param {number} wait never longer than the knight's walk @returns {Script} */
+  function* strike(monster, wait) {
+    if (wait > 0) yield* delay(wait);
+    monster.striking = true;
+  }
   /** @param {Entity} monster @param {Step} step @returns {Script} */
   function* fight(monster, step) {
+    /** @param {number} ms @param {() => void} then @returns {Script} */
+    function* after(ms, then) { yield* delay(ms); then(); }
     animate('swing');
     yield* delay(600 / SPEED);
     sync(step);
     if (step.livesAfter <= 0) { // the last heart: the monster stays, the knight comes apart
       view.playerDeadDir = (view.playerX > PLAYER_LADDER_X ? -1 : 1) * DEATH_THROW_BY_SLOT[monster.pos];
       view.playerDead = true;
-      yield* delay(PLAYER_DEATH_MS);
+      yield* together(delay(PLAYER_DEATH_MS), after(STRIKE_REST_MS, () => { monster.striking = false; }));
       return;
     }
-    monster.dying = true;
-    yield* delay(SKELETON_EXPLODE_MS);
+    yield* together(delay(SKELETON_EXPLODE_MS), after(BLADE_LANDS_MS, () => { monster.dying = true; }));
     host.debris('bones', ENEMY_X_POS[monster.pos], floorY(monster.floor) + BONE_BURST_Y_OFFSET);
     yield* delay(800 - SKELETON_EXPLODE_MS);
     monster.consumed = true;
@@ -182,8 +191,11 @@ export function createRound(view, replay, host) {
     const target = view.entities.find(e => e.floor === view.playerFloor && e.pos === pos && !e.consumed);
     if (!target) { sync(step); return; }
     const left = ENEMY_X_POS[pos] - ENEMY_PIVOT_LEFT;
-    yield* walkTo(left < view.playerX ? left + ENEMY_WIDTH + PLAYER_2_ENEMY_DIST : left - PLAYER_2_ENEMY_DIST);
-    yield* target.kind === 'monster' ? fight(target, step) : collect(target, step);
+    const x = left < view.playerX ? left + ENEMY_WIDTH + PLAYER_2_ENEMY_DIST : left - PLAYER_2_ENEMY_DIST;
+    if (target.kind !== 'monster') { yield* walkTo(x); yield* collect(target, step); return; }
+    const early = Math.abs(x - view.playerX) / WALK_SPEED * 1000 - BLADE_LANDS_MS;
+    yield* together(walkTo(x), strike(target, early));
+    yield* fight(target, step);
   }
   /** @returns {Script} */
   function* script() {

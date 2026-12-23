@@ -346,13 +346,16 @@ function drawFloors(turned) {
     }
     for (let p = 0; p < 4; p++) {
       const at = r * 4 + p, e = tower.places[floor * 4 + p];
-      const shows = !e || e.consumed ? '' : e.kind !== 'monster' ? 'coin' : e.dying ? 'death' : 'idle';
+      const shows = !e || e.consumed ? '' : e.kind !== 'monster' ? 'coin' : e.dying ? 'death' : e.striking ? 'attack' : 'idle';
       const coin = shows === 'coin';
       const label = !coin || !e ? '' : e.kind === 'money' ? formatMoney(winnings(e.value, tower.bet)) : e.shard === 'max' ? '[max]' : '';
       if (fresh || placeShows[at] !== shows) {
         placeShows[at] = shows;
         const skeleton = node(`skeleton_${r}_${p}`).setRenderable(shows !== '' && !coin).setPosition(ENEMY_X_POS[p], floorY(floor));
-        if (shows === 'idle' || shows === 'death') skeleton.animation(shows, {loop: shows === 'idle', mix: 0});
+        if (shows && !coin) skeleton.animation(shows, {loop: shows === 'idle', mix: 0});
+        // In a fight he faces the knight, who can also come at him from the wall's side.
+        const facesLeft = shows === 'death' || shows === 'attack' ? tower.view.playerX < ENEMY_X_POS[p] : p > 1;
+        skeleton.setScale(facesLeft ? PLAYER_SCALE : -PLAYER_SCALE, PLAYER_SCALE);
         node(`coin_${r}_${p}`).setRenderable(coin).setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setScale(coinScale(e?.shard));
         node(`label_${r}_${p}`).setRenderable(label !== '').setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET);
         if (label) setText(`label_${r}_${p}`, label);
