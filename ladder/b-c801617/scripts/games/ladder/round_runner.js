@@ -31,6 +31,9 @@ const SKELETON_EXPLODE_MS = 300;
 /** Both swing alike: the blade lands 340 ms in, and the clip has 330 ms more. A heart is lost 200 ms into the knight's
  * swing, so a skeleton starts this much before him to land then, and is itself struck this much after. */
 const BLADE_LANDS_MS = 140, STRIKE_REST_MS = 330;
+/** The compass before a move: it turns, then quivers on its direction for the last SETTLE_MS of the pause. */
+const SETTLE_MS = 260, TURNS = 2, QUIVER = .22;
+
 /** How hard the dying knight is thrown at the shaft: from the inner places he already stands over it. */
 const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
 
@@ -47,8 +50,9 @@ const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
  * @property {PlayerAnim} playerAnim @property {number} playerAnimSerial grows when the clip starts again
  * @property {number} playerFloor @property {boolean} playerDead
  * @property {number} playerDeadDir the throw: its sign the direction, its size the strength
- * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities
+ * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities @property {Compass} compass
  */
+/** @typedef {{shown: boolean, landed: boolean, angle: number}} Compass where he goes next: 0 up, a quarter turn right, minus one left */
 /** @typedef {{lives: number, cash: number, jackpots: import('./replay.js').Jackpots}} Hud */
 /** @typedef {{tier: Tier, x: number, y: number, scale: number}} CoinFlight in screen units */
 /**
@@ -81,7 +85,7 @@ export function buildEntities(floors) {
 /** @param {Entity[]} entities @returns {View} */
 export const createView = entities => ({playerX: PLAYER_LADDER_X, playerY: PLAYER_BASE_Y, playerScaleX: PLAYER_SCALE,
   playerAnim: 'idle', playerAnimSerial: 0, playerFloor: 0, playerDead: false, playerDeadDir: 1, currentFloor: 0,
-  cameraOffset: 0, entities});
+  cameraOffset: 0, entities, compass: {shown: false, landed: false, angle: 0}});
 
 /** @param {number} ms @returns {Script} */
 function* delay(ms) {
@@ -197,10 +201,27 @@ export function createRound(view, replay, host) {
     yield* together(walkTo(x), strike(target, early));
     yield* fight(target, step);
   }
+  /** Waits, while the compass finds out where he goes next. @param {number} ms @param {Step | undefined} next @returns {Script} */
+  function* pause(ms, next) {
+    if (!next) { yield* delay(ms); return; }
+    const {compass} = view, to = Math.sign(next.outcome) * Math.PI / 2, spin = ms - SETTLE_MS;
+    const from = compass.angle % (2 * Math.PI) - TURNS * 2 * Math.PI;
+    compass.shown = true; compass.landed = false; compass.angle = from;
+    let elapsed = 0;
+    do {
+      elapsed += yield;
+      compass.landed = elapsed >= spin;
+      const settling = Math.min((elapsed - spin) / SETTLE_MS, 1);
+      compass.angle = compass.landed ? to + QUIVER * Math.sin(settling * Math.PI * 3) * (1 - settling)
+        : to + (from - to) * (1 - elapsed / spin) ** 2;
+    } while (elapsed < ms);
+    compass.angle = to;
+    compass.shown = false;
+  }
   /** @returns {Script} */
   function* script() {
-    yield* delay(800);
-    for (const step of replay.steps) { yield* play(step); yield* delay(1000); }
+    yield* pause(800, replay.steps[0]);
+    for (const [i, step] of replay.steps.entries()) { yield* play(step); yield* pause(1000, replay.steps[i + 1]); }
   }
 
   showStanding(replay.initial);

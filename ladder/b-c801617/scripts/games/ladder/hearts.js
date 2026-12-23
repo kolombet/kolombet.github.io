@@ -1,11 +1,13 @@
 // @ts-check
 // The hearts' animation: a lost one drains and shakes, a restored one fills, bounces and flashes, one after another.
-// Ported from wengine's heartsHud.svelte.ts.
+// Ported from wengine's heartsHud.svelte.ts, whose restored hearts neither fly in nor glow, and bounce less.
 
 export const COLUMNS = 7, HEART_SIZE = 77;
-/** @typedef {{full: boolean, busy: number, columns: number, offsetX: number, scale: number, flash: number}} Heart columns 0..COLUMNS filled */
+/** @typedef {{full: boolean, busy: number, columns: number, offsetX: number, scale: number, flash: number, glow: number,
+ * fly: number}} Heart columns 0..COLUMNS filled; fly 0..1 the way of a restored one to its place, 0 when it is not flying */
 
-const DRAIN_MS = 350, SHAKE_MS = 300, SHAKE = 3, FILL_MS = 320, STAGGER_MS = 130, BOUNCE = 1.26, FLASH = .9 * .55;
+const DRAIN_MS = 350, SHAKE_MS = 300, SHAKE = 3, FILL_MS = 320, STAGGER_MS = 130, BOUNCE = 1.4, FLASH = .9;
+const FLY_MS = 550, GLOW_MS = 900;
 const cubicOut = (/** @type {number} */ t) => 1 - (1 - t) ** 3;
 const quadraticOut = (/** @type {number} */ t) => t * (2 - t);
 const backOut = (/** @type {number} */ t) => { const u = t - 1; return u * u * (2.70158 * u + 1.70158) + 1; };
@@ -13,10 +15,10 @@ const backOut = (/** @type {number} */ t) => { const u = t - 1; return u * u * (
 /** @param {number} count */
 export function createHearts(count) {
   /** @type {Heart[]} */
-  const hearts = Array.from({length: count}, () => ({full: true, busy: 0, columns: COLUMNS, offsetX: 0, scale: 1, flash: 0}));
+  const hearts = Array.from({length: count}, () => ({full: true, busy: 0, columns: COLUMNS, offsetX: 0, scale: 1, flash: 0, glow: 0, fly: 0}));
   /** @type {{t: number, ms: number, heart: Heart, apply: (p: number) => void}[]} */
   let tracks = [];
-  let lives = count;
+  let lives = count, flying = false;
 
   /** @param {Heart} heart @param {number} delay @param {number} ms @param {(p: number) => void} apply */
   const track = (heart, delay, ms, apply) => { heart.busy++; tracks.push({t: -delay, ms, heart, apply}); };
@@ -30,10 +32,15 @@ export function createHearts(count) {
   const restore = (h, delay) => {
     const up = FILL_MS * .45;
     h.full = true;
+    if (flying) {
+      track(h, delay, FLY_MS, p => { h.fly = p >= 1 ? 0 : p; });
+      delay += FLY_MS;
+    }
     track(h, delay, FILL_MS, p => { h.columns = Math.round(cubicOut(p) * COLUMNS); });
     track(h, delay, up, p => { h.scale = 1 + (BOUNCE - 1) * quadraticOut(p); });
     track(h, delay + up, FILL_MS * .8, p => { h.scale = p >= 1 ? 1 : BOUNCE + (1 - BOUNCE) * backOut(p); });
     track(h, delay + up * .4, FILL_MS, p => { h.flash = FLASH * (1 - quadraticOut(p)); });
+    track(h, delay, GLOW_MS, p => { h.glow = p >= 1 ? 0 : Math.min(p * 6, 1) * (1 - p); });
   };
   /** Starts what separates the hearts from `lives`; one still animating holds the rest until it is free. */
   const reconcile = () => {
@@ -51,8 +58,8 @@ export function createHearts(count) {
 
   return {
     hearts,
-    /** @param {number} n */
-    set(n) { lives = Math.max(0, Math.min(count, n)); reconcile(); },
+    /** @param {number} n @param {boolean} [fly] restored ones come flying from where they were won */
+    set(n, fly = false) { lives = Math.max(0, Math.min(count, n)); flying = fly; reconcile(); },
     /** @param {number} dtMs */
     update(dtMs) {
       if (!tracks.length) return;
