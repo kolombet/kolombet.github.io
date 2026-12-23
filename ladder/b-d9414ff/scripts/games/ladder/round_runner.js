@@ -24,7 +24,10 @@ export const COIN_FLY_MS = 900;
 /** Long enough to fall down the ladder shaft and settle. */
 export const PLAYER_DEATH_MS = 4000;
 
-const CAMERA_START_FLOOR = 3;
+/** The camera stands still while he climbs this many floors, then goes up by as many: his floor becomes the lowest. */
+export const PAGE_FLOORS = 4;
+const PAGE_MS = 900;
+const CAMERA_START_FLOOR = 3; // the original's camera: from here on it follows every floor
 const SPEED = 3, CLIMB_SPEED = 2 * SPEED, WALK_SPEED = 90 * SPEED * 1.3;
 const ENEMY_WIDTH = 60, ENEMY_PIVOT_LEFT = 30, PLAYER_2_ENEMY_DIST = 40;
 const SKELETON_EXPLODE_MS = 300;
@@ -50,6 +53,7 @@ const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
  * @property {PlayerAnim} playerAnim @property {number} playerAnimSerial grows when the clip starts again
  * @property {number} playerFloor @property {boolean} playerDead
  * @property {number} playerDeadDir the throw: its sign the direction, its size the strength
+ * @property {number} page the lowest floor the camera shows, or is on its way to
  * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities @property {Compass} compass
  */
 /** @typedef {{shown: boolean, landed: boolean, angle: number}} Compass where he goes next: 0 up, a quarter turn right, minus one left */
@@ -85,7 +89,7 @@ export function buildEntities(floors) {
 /** @param {Entity[]} entities @returns {View} */
 export const createView = entities => ({playerX: PLAYER_LADDER_X, playerY: PLAYER_BASE_Y, playerScaleX: PLAYER_SCALE,
   playerAnim: 'idle', playerAnimSerial: 0, playerFloor: 0, playerDead: false, playerDeadDir: 1, currentFloor: 0,
-  cameraOffset: 0, entities, compass: {shown: false, landed: false, angle: 0}});
+  page: 0, cameraOffset: 0, entities, compass: {shown: false, landed: false, angle: 0}});
 
 /** @param {number} ms @returns {Script} */
 function* delay(ms) {
@@ -114,9 +118,10 @@ function* together(a, b) {
 
 /**
  * @param {View} view @param {import('./replay.js').Replay} replay @param {Host} host
+ * @param {boolean} [originalCamera] as the original's, for the tests that hold a round to its recording
  * @returns {{done: boolean, update: (dtMs: number) => void}}
  */
-export function createRound(view, replay, host) {
+export function createRound(view, replay, host, originalCamera = false) {
   /** @param {PlayerAnim} name */
   const animate = name => { view.playerAnim = name; view.playerAnimSerial++; };
   /** @param {import('./replay.js').Standing} s */
@@ -139,7 +144,15 @@ export function createRound(view, replay, host) {
     view.playerFloor++;
     animate('idle');
   }
-  /** The camera waits until he is a few floors up. @returns {Script} */
+  /** Up to the next floors, once he stands on the last of these. @returns {Script} */
+  function* turnPage() {
+    view.currentFloor++;
+    if (view.playerFloor < view.page + PAGE_FLOORS) return;
+    const from = view.cameraOffset;
+    view.page = view.playerFloor;
+    yield* tween(0, 1, PAGE_MS, t => { view.cameraOffset = from + PAGE_FLOORS * FLOOR_SHIFT * t * t * (3 - 2 * t); });
+  }
+  /** The original's: it waits until he is a few floors up. @returns {Script} */
   function* scroll() {
     if (view.currentFloor >= CAMERA_START_FLOOR)
       yield* tween(view.cameraOffset, view.cameraOffset + FLOOR_SHIFT, 1500 / SPEED, v => { view.cameraOffset = v; });
@@ -187,7 +200,8 @@ export function createRound(view, replay, host) {
   function* play(step) {
     if (step.outcome === 0) {
       if (Math.abs(PLAYER_LADDER_X - view.playerX) >= 1) { yield* walkTo(PLAYER_LADDER_X); animate('idle'); }
-      yield* together(climb(), scroll());
+      if (originalCamera) yield* together(climb(), scroll());
+      else { yield* climb(); yield* turnPage(); }
       sync(step);
       return;
     }

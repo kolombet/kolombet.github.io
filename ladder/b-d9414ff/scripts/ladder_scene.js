@@ -8,9 +8,10 @@ import {COLUMNS, createHearts, HEART_SIZE} from './games/ladder/hearts.js';
 import {PARTS} from './games/ladder/knight_rig.js';
 import {createRagdoll, PART_NAMES, toKnight} from './games/ladder/ragdoll.js';
 import {generateExtraFloors, JACKPOT_VALUES, LIVES, TIERS} from './games/ladder/replay.js';
-import {buildEntities, CHEST_Y_OFFSET, coinScale, createRound, createView, ENEMY_X_POS, EXTRA_FLOORS, FLOOR_SHIFT, floorY,
+import {buildEntities, CHEST_Y_OFFSET, coinScale, createRound, createView, ENEMY_X_POS, EXTRA_FLOORS, FLOOR_SHIFT, floorY, PAGE_FLOORS,
   PLAYER_SCALE, STAGE_SCALE, STAGE_X, STAGE_Y, toScreen} from './games/ladder/round_runner.js';
 import {BET_LEVELS, bet, createSession, formatMoney, play, stepBet, winnings} from './games/ladder/session.js';
+import {createStageBanner, MAX_LETTERS} from './games/ladder/stage_banner.js';
 import {buildDebrisWalls, buildTowerBoxes} from './games/ladder/tower.js';
 
 /** @typedef {import('./games/ladder/round_runner.js').Entity} Entity */
@@ -27,17 +28,21 @@ import {buildDebrisWalls, buildTowerBoxes} from './games/ladder/tower.js';
 
 export const WIDTH = 1080, HEIGHT = 1920;
 const ROOT = 'assets/games/ladder/';
-/** Floors with nodes, reused as the camera climbs: twice what the 1080x1920 screen shows, for taller windows. */
-const ROWS = 14;
+/** Floors with nodes, reused as the camera climbs: one under the panel, and twice what the 1080x1920 screen shows, for taller windows. */
+const ROWS = 12;
 const PREVIEW_FLOORS = 12;
 const FAST_FORWARD = 20, BET_LEAVES_MS = 300, COIN_FRAME_MS = 1000 / 24;
 const CONTROLS_Y = 576, BAR_HEIGHT = 146;
 /** The compass round the knight, in tower units: its ring's size, its middle above his feet, and how far out the arrow is. */
 const COMPASS_SIZE = 150, COMPASS_Y = -52, COMPASS_ARROW = 66, COMPASS_FADE_MS = 160;
+/** The stage's name as it drops in, over the middle of the tower. */
+const BANNER_SIZE = 170, BANNER_Y = -60, BANNER_SPACE = 50;
 /** The strip along the window's top edge: the round's winnings, no wider than CASH_WIDTH, and the hearts. */
 const HEARTS_HEIGHT = 124, HEARTS_GAP = 110, CASH_WIDTH = 330, HEART_COLOR = 0xff4d6d;
 /** The tower's art is TOWER_WIDTH wide; the original's sky, clouds, hills and ground stop short of a tall screen's ends. */
 const TOWER_WIDTH = 720, SKY_BOTTOM = 1056, GROUND_BOTTOM = floorY(0) + 85, BEYOND = 2400;
+/** The bricks under a floor, and how deep in its hole the ladder holds the dead knight. */
+const FLOOR_DEPTH = 40, RUNG_DEPTH = 16, PANEL_COLOR = 0x0b010c;
 const WHITE = 'ladder/white.png', WHITE_SIZE = 8, COIN_SIZE = 120, BONE_WIDTH = 99;
 /** A chest's amount, in tower units: on the coin's lower edge, so the coin turns above it. A long one is drawn smaller, to
  * stay off its neighbour's. */
@@ -58,6 +63,9 @@ let hearts;
 let heartsFrom = {x: 0, y: 0};
 /** @type {ReturnType<typeof createCoinFlights>} */
 let coins;
+/** @type {ReturnType<typeof createStageBanner>} */
+let banner;
+let stage = 0;
 /** @type {(() => void) | null} */
 let offResize = null;
 let cash = 0, fast = false, rollQueued = false, shownBalance = 0, betLeavesIn = 0, clock = 0, coinFrame = -1, rounds = 0;
@@ -81,7 +89,8 @@ export function assets() {
   return {
     atlases: {ladder: {image: ROOT + 'ladder.png', json: ROOT + 'ladder.json'},
       gen: {image: 'assets/atlases/generated_linear.png', json: 'assets/atlases/generated_linear.json'}},
-    fonts: {gold: {json: ROOT + 'font_gold.json', frame: 'ladder/font_gold.png'}, plain: {json: ROOT + 'font_plain.json', frame: 'ladder/font_plain.png'}},
+    fonts: {gold: {json: ROOT + 'font_gold.json', frame: 'ladder/font_gold.png'}, plain: {json: ROOT + 'font_plain.json', frame: 'ladder/font_plain.png'},
+      title: {json: ROOT + 'font_title.json', frame: 'ladder/font_title.png'}},
     spine: {ladder_knight: {json: ROOT + 'knight.json', atlasJson: 'ladder', prefix: 'ladder/knight/'},
       ladder_skeleton: {json: ROOT + 'skeleton_quick.json', atlasJson: 'ladder', prefix: 'ladder/skeleton_quick/'}},
   };
@@ -99,6 +108,8 @@ export async function build(params = {}) {
   session = createSession({sessionSeed, fixedSeed: params.seed === undefined ? null : Number(params.seed) >>> 0});
   hearts = createHearts(LIVES);
   coins = createCoinFlights(1, popSlot);
+  banner = createStageBanner();
+  stage = 0;
   cash = 0; fast = rollQueued = false; shownBalance = session.balance; betLeavesIn = clock = 0; coinFrame = -1; rounds = 0;
   rowFloor = Array(ROWS).fill(-1); placeShows = Array(ROWS * 4).fill('');
   heartColumns = Array(LIVES).fill(COLUMNS); trailSerial = coins.flights.map(() => 0);
@@ -107,6 +118,7 @@ export async function build(params = {}) {
   const root = oxy.scene().container('screen').position(WIDTH / 2, HEIGHT / 2);
   root.sprite('backdrop', WHITE).anchor(.5, .5).tint(0).end();
   buildTower(root);
+  root.sprite('panel', WHITE).anchor(.5, 0).tint(PANEL_COLOR).end(); // under the controls, over the floors he has left
   coins.flights.forEach((_, i) => root.trail(`tail_${i}`, {maxPoints: 48, width: 24, lifetime: 380,
     shape: {width: 'taper_to_tail', alpha: 'taper_to_tail'}}).blending('add').end());
   root.batch('sparks', 'ladder/spark.png', SPARKS).blending('add').end();
@@ -139,7 +151,7 @@ function buildTower(root) {
     stage.container(name).scale(2).sprite(`${name}_art`, `ladder/${frame}.png`).anchor(0, 0).end()
       .sprite(`${name}_low`, `ladder/${frame}_low.png`).anchor(0, 0).position(0, height).scale(1, BEYOND / 4).end().end();
   const world = stage.container('world');
-  fill(world, 'earth', GROUND_BOTTOM, 0x0b010c);
+  fill(world, 'earth', GROUND_BOTTOM, PANEL_COLOR);
   world.sprite('ground', 'ladder/floor_zero.png').anchor(0, 0).position(0, floorY(0) - 146).end();
   for (let r = 0; r < ROWS; r++) world.sprite(`floor_${r}`, 'ladder/floor.png').anchor(0, 0).renderable(false).end();
   world.sprite('roof', 'ladder/floor_top.png').anchor(0, 0).end();
@@ -178,6 +190,7 @@ function buildHud(root) {
   const row = root.container('hearts');
   row.sprite('hearts_plate', WHITE).anchor(.5, .5).scale(WIDTH / WHITE_SIZE, HEARTS_HEIGHT / WHITE_SIZE).tint(0x0c0e18).alpha(.88).end();
   row.bitmapText('cash', 'gold', '$0', {size: 72, capacity: 16, alignY: .5}).position(-514, 0).end();
+  row.bitmapText('stage', 'plain', '', {size: 50, capacity: 12, alignX: 1, alignY: .5}).position(514, 0).tint(0xffdc4a).end();
   for (let i = 0; i < LIVES; i++) row.sprite(`heart_glow_${i}`, 'ladder/heart_glow.png').anchor(.5, .5).tint(0xffe3a0).alpha(0).end();
   for (let i = 0; i < LIVES; i++) {
     const heart = row.container(`heart_${i}`).pivot(HEART_SIZE / 2, HEART_SIZE / 2);
@@ -191,6 +204,8 @@ function buildHud(root) {
       .sprite(`heart_fly_glow_${i}`, 'ladder/heart_glow.png').anchor(.5, .5).tint(0xffe3a0).end()
       .sprite(`heart_fly_art_${i}`, 'ladder/heart.png').anchor(.5, .5).tint(HEART_COLOR).end().end();
   row.end();
+  for (let i = 0; i < MAX_LETTERS; i++)
+    root.bitmapText(`banner_${i}`, 'title', '', {size: BANNER_SIZE, capacity: 1, alignX: .5, alignY: .5}).renderable(false).end();
   const button = root.container('roll').position(0, CONTROLS_Y).scale(.75);
   button.sprite('roll_plate', 'ladder/spin_button_circle.png').anchor(.5, .5).end();
   button.sprite('roll_icon', 'ladder/spin_button_icon.png').anchor(.5, .5).scale(.6).end();
@@ -215,15 +230,19 @@ function heartShape(columns) {
   return {vertices: [0, 0, x, 0, x, HEART_SIZE, 0, HEART_SIZE], uvs: [0, 0, u, 0, u, 1, 0, 1], indices: quad};
 }
 
+/** The middle of the strip along the window's top edge. */
+const stripY = () => (HEARTS_HEIGHT - oxy.view.height / Math.min(oxy.view.width / WIDTH, oxy.view.height / HEIGHT)) / 2;
+
 /** The hearts keep to the window's top edge and the bar to its bottom one, over its full width; black fills the sides of a wide one. */
 function layout() {
   const {width, height} = oxy.view;
   if (!scene || !width || !height) return;
   const scale = Math.min(width / WIDTH, height / HEIGHT);
   scene.node('bar').setPosition(0, height / scale / 2 - BAR_HEIGHT);
-  scene.node('hearts').setPosition(0, (HEARTS_HEIGHT - height / scale) / 2);
+  scene.node('hearts').setPosition(0, stripY());
   scene.node('hearts_plate').setScale(width / scale / WHITE_SIZE, HEARTS_HEIGHT / WHITE_SIZE);
   scene.node('backdrop').setScale(width / scale / WHITE_SIZE, height / scale / WHITE_SIZE);
+  scene.node('panel').setScale(width / scale / WHITE_SIZE, height / scale / WHITE_SIZE);
   scene.node('bar_plate').setScale(width / scale / WHITE_SIZE, BAR_HEIGHT / WHITE_SIZE);
 }
 
@@ -265,6 +284,7 @@ function startRound() {
   const {replay} = dealt;
   console.log(`[ladder] round ${++rounds}: seed ${replay.seed}, bet ${formatMoney(dealt.bet)}`);
   betLeavesIn = BET_LEAVES_MS;
+  stage = 0; // the first is announced again
   coins.clear();
   showTower([...replay.floors, ...generateExtraFloors(replay.seed, replay.floors.length, EXTRA_FLOORS)], replay);
   showBet();
@@ -311,7 +331,7 @@ export function update(dtMs) {
   if (betLeavesIn > 0 && (betLeavesIn -= dtMs) <= 0) shownBalance -= bet(session);
   const was = playing();
   tower.round?.update(ms);
-  tower.debris.update(ms, tower.view.cameraOffset);
+  tower.debris.update(ms, tower.view.cameraOffset, stripY());
   if (tower.view.playerDead && !tower.ragdoll) die();
   tower.ragdoll?.update(ms);
   const {compass} = tower.view;
@@ -319,6 +339,8 @@ export function update(dtMs) {
   compassLanded = compass.landed ? compassLanded + dtMs : 0;
   coins.update(dtMs);
   hearts.update(dtMs);
+  banner.update(dtMs);
+  announceStage();
   if (was && !playing()) endRound();
   draw();
 }
@@ -326,7 +348,7 @@ export function update(dtMs) {
 /** The parts take over from the skeleton in the pose it is in. */
 function die() {
   const {view} = tower, {playerX: x, playerY: y, playerScaleX: sx} = view;
-  tower.ragdoll = createRagdoll(buildTowerBoxes(view.playerFloor).map(b => toKnight(b, x, y, sx, PLAYER_SCALE)),
+  tower.ragdoll = createRagdoll(buildTowerBoxes(view.playerFloor, view.page, view.page ? RUNG_DEPTH : 0).map(b => toKnight(b, x, y, sx, PLAYER_SCALE)),
     view.playerDeadDir * Math.sign(sx));
   node('knight').setRenderable(false);
   node('corpse').setRenderable(true).setPosition(x, y).setScale(sx, PLAYER_SCALE);
@@ -350,6 +372,9 @@ function draw() {
   node('far').setPosition(0, 45 + view.cameraOffset * .2);
   node('near').setPosition(0, 295 + view.cameraOffset * .4);
   node('world').setPosition(0, view.cameraOffset);
+  // The ground is a little deeper than a floor: the panel closes up as it leaves.
+  const left = Math.min(1, view.cameraOffset / FLOOR_SHIFT);
+  node('panel').setPosition(0, STAGE_Y + STAGE_SCALE * (GROUND_BOTTOM + left * (floorY(0) + FLOOR_DEPTH - GROUND_BOTTOM)));
   drawFloors(turned);
   if (!tower.ragdoll) {
     const knight = node('knight').setPosition(view.playerX, view.playerY).setScale(view.playerScaleX, PLAYER_SCALE);
@@ -365,6 +390,7 @@ function draw() {
   drawDebris();
   drawFlights();
   drawHud();
+  drawBanner();
 }
 
 /** The arrow runs round the knight and jumps out a little as it finds its direction. */
@@ -377,7 +403,7 @@ function drawCompass() {
 
 /** Rows of nodes follow the camera: row r shows the one floor on screen (or near it) whose number is r modulo ROWS. @param {boolean} turned */
 function drawFloors(turned) {
-  const first = Math.max(0, Math.floor((tower.view.cameraOffset - ROWS / 2 * FLOOR_SHIFT) / FLOOR_SHIFT));
+  const first = Math.max(0, Math.floor((tower.view.cameraOffset - FLOOR_SHIFT) / FLOOR_SHIFT));
   for (let i = 0; i < ROWS; i++) {
     const floor = first + i, r = floor % ROWS, fresh = rowFloor[r] !== floor;
     if (fresh) {
@@ -441,6 +467,26 @@ function drawFlights() {
   }
   node('sparks').setSprites(sparkData, n);
 }
+/** A stage is as many floors as the camera shows at once. Skipped while a round is fast-forwarded. */
+function announceStage() {
+  const now = tower.round ? tower.view.page / PAGE_FLOORS + 1 : 0;
+  if (now === stage) return;
+  stage = now;
+  setText('stage', now ? `STAGE ${now}` : '');
+  if (now && !fast) banner.show(now); else banner.hide();
+}
+function drawBanner() {
+  const {letters} = banner;
+  letters.forEach((l, i) => { if (l.char !== ' ') setText(`banner_${i}`, l.char); });
+  const widths = letters.map((l, i) => l.char === ' ' ? BANNER_SPACE : node(`banner_${i}`).textSize().width);
+  let x = -widths.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < MAX_LETTERS; i++) {
+    const l = letters[i], letter = node(`banner_${i}`).setRenderable(Boolean(l) && l.char !== ' ');
+    if (!l) continue;
+    letter.setPosition(x + widths[i] / 2, BANNER_Y + l.y).setRotation(l.rotation).setAlpha(l.alpha);
+    x += widths[i];
+  }
+}
 function drawHud() {
   setText('cash', formatMoney(winnings(cash, tower.bet)));
   node('cash').setScale(Math.min(1, CASH_WIDTH / node('cash').textSize().width));
@@ -457,9 +503,8 @@ function drawHud() {
     node(`heart_glow_${i}`).setPosition(x, 0).setAlpha(Math.min(1, h.glow * 1.5)).setScale(h.scale * (1.25 - .25 * h.glow));
     const flying = node(`heart_fly_${i}`).setRenderable(h.fly > 0);
     if (h.fly > 0) { // up at once, then across; large on the way, its own size as it lands
-      const top = (HEARTS_HEIGHT - oxy.view.height / Math.min(oxy.view.width / WIDTH, oxy.view.height / HEIGHT)) / 2;
       const p = h.fly * h.fly * (3 - 2 * h.fly);
-      flying.setPosition(heartsFrom.x + (x - heartsFrom.x) * p * p, (heartsFrom.y - top) * (1 - p)).setScale(.6 + .4 * p + .5 * Math.sin(Math.PI * p));
+      flying.setPosition(heartsFrom.x + (x - heartsFrom.x) * p * p, (heartsFrom.y - stripY()) * (1 - p)).setScale(.6 + .4 * p + .5 * Math.sin(Math.PI * p));
     }
     node(`heart_flash_${i}`).setAlpha(h.flash);
     if (heartColumns[i] === h.columns) return;
