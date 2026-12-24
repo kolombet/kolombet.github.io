@@ -10,7 +10,9 @@ import {FLOOR_Y, PARTS} from './knight_rig.js';
 /** @typedef {{o: Point, t: Point, radius: number, angle: number, x: number, y: number, rotation: number}} Part a bone's two ends, and where to draw it */
 
 const STEP_MS = 1000 / 60, MAX_ACCUMULATED = 250;
-const GRAVITY = 900, DAMPING = .985, ITERATIONS = 20, FRICTION = .6;
+const DAMPING = .985, ITERATIONS = 20;
+/** The original's fall floats, and sticks to the edges of the floors; ours is quicker and slides off them. */
+const ORIGINAL = {gravity: 900, friction: .6}, OURS = {gravity: 2000, friction: .15};
 /** The throw, units/s at full strength: enough to carry him from an outer place to the shaft. */
 const IMPULSE = 900;
 /** The head gets this much more of it than the feet, so he topples. */
@@ -24,8 +26,12 @@ export function toKnight(box, x, y, scaleX, scaleY) {
   return {left: Math.min(a, b), right: Math.max(a, b), top: (box.top - y) / scaleY + FLOOR_Y, bottom: (box.bottom - y) / scaleY + FLOOR_Y};
 }
 
-/** @param {Box[]} boxes in his units @param {number} throwX its sign the direction (his x), its size the strength */
-export function createRagdoll(boxes, throwX) {
+/** @typedef {{x: number, y: number, rotation: number}} Pose */
+/** @param {Box[]} boxes in his units @param {number} throwX its sign the direction (his x), its size the strength
+ * @param {boolean} [original] he falls as in the original, for the tests that hold him to its recording, and meets the
+ * boxes once a frame; otherwise once a step, so that he falls alike at any frame rate */
+export function createRagdoll(boxes, throwX, original = false) {
+  const {gravity, friction} = original ? ORIGINAL : OURS;
   /** @type {Record<string, Part>} */
   const parts = {};
   /** @type {Point[]} */
@@ -58,7 +64,7 @@ export function createRagdoll(boxes, throwX) {
   }
 
   const step = () => {
-    const g = GRAVITY * (STEP_MS / 1000) ** 2;
+    const g = gravity * (STEP_MS / 1000) ** 2;
     for (const p of points) {
       const vx = (p.x - p.px) * DAMPING, vy = (p.y - p.py) * DAMPING;
       p.px = p.x; p.py = p.y;
@@ -71,28 +77,53 @@ export function createRagdoll(boxes, throwX) {
     }
   };
 
-  let accumulated = 0;
+  const collideAll = () => {
+    for (const name of PART_NAMES) {
+      const p = parts[name];
+      collide(p.o, p.radius, boxes, friction); collide(p.t, p.radius, boxes, friction);
+    }
+  };
+  const place = () => {
+    for (const name of PART_NAMES) {
+      const p = parts[name];
+      p.x = p.o.x; p.y = p.o.y;
+      p.rotation = Math.atan2(p.t.y - p.o.y, p.t.x - p.o.x) - p.angle;
+    }
+  };
+  /** @type {Record<string, Pose>} where each part was a step ago, and where to draw it: between there and where it is */
+  const before = {}, shown = {};
+  for (const name of PART_NAMES) {
+    const {x, y, rotation} = parts[name];
+    before[name] = {x, y, rotation}; shown[name] = {x, y, rotation};
+  }
+
+  let accumulated = original ? 0 : STEP_MS; // he moves from the first frame on
   return {
-    parts,
+    parts, shown,
     /** @param {number} dtMs */
     update(dtMs) {
       accumulated = Math.min(accumulated + dtMs, MAX_ACCUMULATED);
-      while (accumulated >= STEP_MS) { accumulated -= STEP_MS; step(); }
-      for (const name of PART_NAMES) {
-        const p = parts[name];
-        p.x = p.o.x; p.y = p.o.y;
-        p.rotation = Math.atan2(p.t.y - p.o.y, p.t.x - p.o.x) - p.angle;
+      while (accumulated >= STEP_MS) {
+        accumulated -= STEP_MS;
+        for (const name of PART_NAMES) { const {x, y, rotation} = parts[name]; Object.assign(before[name], {x, y, rotation}); }
+        step();
+        if (!original) collideAll();
+        place();
       }
+      if (original) { place(); collideAll(); }
+      // The steps are not the screen's frames: drawn as they come, he would stand still in some frames and jump in others.
+      const t = accumulated / STEP_MS;
       for (const name of PART_NAMES) {
-        const p = parts[name];
-        collide(p.o, p.radius, boxes); collide(p.t, p.radius, boxes);
+        const a = before[name], b = parts[name], s = shown[name], turn = b.rotation - a.rotation;
+        s.x = a.x + (b.x - a.x) * t; s.y = a.y + (b.y - a.y) * t;
+        s.rotation = a.rotation + (turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))) * t; // the short way round
       }
     },
   };
 }
 
-/** Out of every box, losing the speed into it and most of the speed along it. @param {Point} p @param {number} r @param {Box[]} boxes */
-function collide(p, r, boxes) {
+/** Out of every box, losing the speed into it and most of the speed along it. @param {Point} p @param {number} r @param {Box[]} boxes @param {number} friction */
+function collide(p, r, boxes, friction) {
   let outX = 0, outY = 0, hit = false;
   for (const box of boxes) {
     const dx = p.x - Math.min(Math.max(p.x, box.left), box.right), dy = p.y - Math.min(Math.max(p.y, box.top), box.bottom);
@@ -118,5 +149,5 @@ function collide(p, r, boxes) {
   const into = vx * nx + vy * ny;
   if (into < 0) { vx -= into * nx; vy -= into * ny; }
   p.x += outX; p.y += outY;
-  p.px = p.x - vx * (1 - FRICTION); p.py = p.y - vy * (1 - FRICTION);
+  p.px = p.x - vx * (1 - friction); p.py = p.y - vy * (1 - friction);
 }

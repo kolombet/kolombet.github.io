@@ -21,7 +21,7 @@ function bounceOut(t) {
 export function createStageBanner() {
   /** @type {Letter[]} */
   let letters = [];
-  /** @type {import('./replay.js').Tier[]} */
+  /** @type {import('./round_runner.js').Treasure[]} */
   let coins = [];
   let elapsed = 0;
   const place = () => letters.forEach((letter, i) => {
@@ -40,7 +40,7 @@ export function createStageBanner() {
       const t = Math.min(1, Math.max(0, (elapsed - COINS_MS - i * COIN_STAGGER_MS) / COIN_MS)), over = t - 1;
       return (1 + 2.7 * over ** 3 + 1.7 * over ** 2) * (1 - Math.min(1, Math.max(0, (elapsed - HOLD_MS) / LEAVE_MS)));
     },
-    /** @param {number} stage @param {import('./replay.js').Tier[]} won what there is to win */
+    /** @param {number} stage @param {import('./round_runner.js').Treasure[]} won what there is to win */
     show(stage, won) {
       coins = won.slice(0, MAX_COINS);
       letters = [...`STAGE ${stage}`].slice(0, MAX_LETTERS).map(char => ({char, y: 0, rotation: 0, alpha: 0}));

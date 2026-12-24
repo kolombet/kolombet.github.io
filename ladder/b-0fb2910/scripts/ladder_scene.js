@@ -8,7 +8,7 @@ import {COLUMNS, createHearts, HEART_SIZE} from './games/ladder/hearts.js';
 import {PARTS} from './games/ladder/knight_rig.js';
 import {createRagdoll, PART_NAMES, toKnight} from './games/ladder/ragdoll.js';
 import {generateExtraFloors, JACKPOT_VALUES, LIVES, TIERS} from './games/ladder/replay.js';
-import {buildEntities, CHEST_Y_OFFSET, coinScale, createRound, createView, ENEMY_X_POS, EXTRA_FLOORS, FLOOR_SHIFT, floorY, PAGE_FLOORS, coinsLeft, fastForward, gotAway,
+import {buildEntities, CHEST_Y_OFFSET, coinScale, createRound, createView, ENEMY_X_POS, EXTRA_FLOORS, FLOOR_SHIFT, floorY, PAGE_FLOORS, fastForward, gotAway, REEL_Y, treasureOf, treasuresLeft,
   PLAYER_SCALE, STAGE_SCALE, STAGE_X, STAGE_Y, toScreen} from './games/ladder/round_runner.js';
 import {BET_LEVELS, bet, createSession, formatMoney, play, stepBet, winnings} from './games/ladder/session.js';
 import {createStageBanner, MAX_COINS, MAX_LETTERS} from './games/ladder/stage_banner.js';
@@ -57,6 +57,11 @@ const BANNER_COIN = 1.7, HALO_SCALE = .62;
 const CALLOUTS = 8, CALLOUT_MS = 1300, CALLOUT_RISE = 46, MISSED_COLOR = 0xff8a8a;
 /** After his death, how long until the round says it was one coin short of a jackpot. */
 const CLOSE_AFTER_MS = 700;
+const CHEST = 'ladder/bonus_chest.png', CHEST_SCALE = .5, CHEST_COLOR = 0xe08bff;
+/** The bonus reel: nodes for the places in sight, how far apart they are, and how fast it opens and closes. */
+const REEL_NODES = 7, REEL_GAP = 225, REEL_WIDTH = 1010, REEL_HEIGHT = 250, REEL_FADE_MS = 220;
+/** @param {import('./games/ladder/round_runner.js').Treasure} t */
+const treasureColor = t => t === 'bonus' ? CHEST_COLOR : PRIZE_COLOR[t];
 const quad = [0, 1, 2, 0, 2, 3];
 
 /** @type {OxyScene | null} */
@@ -81,6 +86,10 @@ let nextCallout = 0;
 const nearShown = {mini: false, mega: false, ultra: false, max: false};
 /** Ms since his death. */
 let closeFor = 0;
+/** The reel's opacity, ms since it stopped, and the last one open, to be seen as it closes. */
+let reelAlpha = 0, reelLanded = 0;
+/** @type {import('./games/ladder/round_runner.js').Reel | null} */
+let reelShown = null;
 /** @type {(() => void) | null} */
 let offResize = null;
 let cash = 0, fast = false, rollQueued = false, shownBalance = 0, betLeavesIn = 0, clock = 0, coinFrame = -1, rounds = 0;
@@ -135,6 +144,7 @@ export async function build(params = {}) {
   root.sprite('backdrop', WHITE).anchor(.5, .5).tint(0).end();
   buildTower(root);
   root.sprite('panel', WHITE).anchor(.5, 0).tint(PANEL_COLOR).end(); // under the controls, over the floors he has left
+  buildReel(root);
   coins.flights.forEach((_, i) => root.trail(`tail_${i}`, {maxPoints: 48, width: 24, lifetime: 380,
     shape: {width: 'taper_to_tail', alpha: 'taper_to_tail'}}).blending('add').end());
   root.batch('sparks', 'ladder/spark.png', SPARKS).blending('add').end();
@@ -147,7 +157,7 @@ export async function build(params = {}) {
   scene.node('bet_minus').interactive().on('click', () => changeBet(-1));
   offResize = oxy.view.resize.add(layout);
   layout();
-  showTower(generateExtraFloors(sessionSeed, 0, PREVIEW_FLOORS));
+  showTower(generateExtraFloors(sessionSeed, 0, PREVIEW_FLOORS, true));
   showBet();
   if (params.roll) startRound();
   draw();
@@ -253,6 +263,26 @@ function buildHud(root) {
   bar.end();
 }
 
+/** @template P @param {OxyBuilderNode<P>} root */
+function buildReel(root) {
+  root.sprite('reel_dim', WHITE).anchor(.5, .5).scale(BEYOND * 2 / WHITE_SIZE).tint(0x05020c).alpha(0).end();
+  const reel = root.container('reel').position(0, REEL_Y).renderable(false);
+  /** @param {string} name @param {number} grow @param {number} tint */
+  const plate = (name, grow, tint) =>
+    reel.sprite(name, WHITE).anchor(.5, .5).scale((REEL_WIDTH + grow) / WHITE_SIZE, (REEL_HEIGHT + grow) / WHITE_SIZE).tint(tint).end();
+  plate('reel_edge', 28, 0x3a1204); plate('reel_rim', 16, 0xffc83c); plate('reel_plate', 0, 0x1c0b2c);
+  reel.sprite('reel_middle', WHITE).anchor(.5, .5).scale(REEL_GAP / WHITE_SIZE, REEL_HEIGHT / WHITE_SIZE).tint(0x4a2070).end();
+  for (let k = 0; k < REEL_NODES; k++)
+    reel.container(`reel_place_${k}`).renderable(false)
+      .sprite(`reel_halo_${k}`, 'ladder/coin_halo.png').anchor(.5, .5).scale(1.25).end()
+      .sprite(`reel_coin_${k}`, 'ladder/coin/00.png').anchor(.5, .5).scale(1.7).end()
+      .bitmapText(`reel_text_${k}`, 'gold', '', {size: 92, capacity: 8, alignX: .5, alignY: .5}).end().end();
+  for (const [name, side] of /** @type {[string, number][]} */ ([['reel_top', -1], ['reel_bottom', 1]]))
+    reel.sprite(name, 'ladder/compass_arrow.png').anchor(.5, .5).position(0, side * (REEL_HEIGHT / 2 + 12)).rotation(side < 0 ? Math.PI : 0).scale(.62).end();
+  reel.bitmapText('reel_caption', 'gold', 'BONUS', {size: 110, capacity: 20, alignX: .5, alignY: .5}).position(0, -REEL_HEIGHT / 2 - 110).end();
+  reel.end();
+}
+
 /** The filled part of a heart, `columns` of its pixels wide. @param {number} columns @returns {OxyMeshGeometry} */
 function heartShape(columns) {
   const u = columns / COLUMNS, x = u * HEART_SIZE;
@@ -291,6 +321,7 @@ function showTower(floors, replay) {
   const taken = {mini: 0, mega: 0, ultra: 0, max: 0};
   for (const c of callouts) c.age = CALLOUT_MS;
   closeFor = 0;
+  reelAlpha = 0; reelShown = null;
   tower = {view, places, bet: bet(session), floors: floors.length, debris, lost: new Set(), taken, ragdoll: null, round: replay ? createRound(view, replay, {
     setHud(hud) {
       // A coin fills the hearts: they fly from the knight. At the start of a round they are just there.
@@ -302,7 +333,7 @@ function showTower(floors, replay) {
     coinFlight(from) {
       const {tier, x, y} = from;
       taken[tier] = taken[tier] % SLOTS + 1;
-      callOut(`${tier.toUpperCase()} ${taken[tier]} OF ${SLOTS}`, (x - STAGE_X) / STAGE_SCALE, (y - STAGE_Y) / STAGE_SCALE - view.cameraOffset, PRIZE_COLOR[tier]);
+      if (!from.fromReel) callOut(`${tier.toUpperCase()} ${taken[tier]} OF ${SLOTS}`, (x - STAGE_X) / STAGE_SCALE, (y - STAGE_Y) / STAGE_SCALE - view.cameraOffset, PRIZE_COLOR[tier]);
       coins.launch(from);
     }, debris: debris.burst}) : null};
 }
@@ -324,7 +355,7 @@ function startRound() {
   betLeavesIn = BET_LEAVES_MS;
   stage = 0; // the first is announced again
   coins.clear();
-  showTower([...replay.floors, ...generateExtraFloors(replay.seed, replay.floors.length, EXTRA_FLOORS)], replay);
+  showTower([...replay.floors, ...generateExtraFloors(replay.seed, replay.floors.length, EXTRA_FLOORS, true)], replay);
   showBet();
 }
 function endRound() {
@@ -382,6 +413,10 @@ export function update(dtMs) {
   banner.update(dtMs);
   announceStage();
   for (const c of callouts) c.age += dtMs;
+  const {reel} = tower.view;
+  if (reel && reel !== reelShown) { reelShown = reel; reelLanded = 0; banner.hide(); }
+  reelAlpha = Math.min(1, Math.max(0, reelAlpha + (reel ? 1 : -1) * dtMs / REEL_FADE_MS));
+  if (reelShown?.landed) reelLanded += dtMs;
   if (tower.view.playerDead) closeFor += dtMs;
   if (tower.round) for (const e of tower.view.entities) if (gotAway(tower.view, e) && !tower.lost.has(e.id)) {
     tower.lost.add(e.id);
@@ -429,7 +464,7 @@ function draw() {
       knight.animation(view.playerAnim, {loop: view.playerAnim !== 'swing', mix: 0});
     }
   } else for (const name of PART_NAMES) {
-    const p = tower.ragdoll.parts[name];
+    const p = tower.ragdoll.shown[name];
     node(`part_${name}`).setPosition(p.x, p.y).setRotation(p.rotation);
   }
   drawCompass();
@@ -438,6 +473,7 @@ function draw() {
   drawHud();
   drawBanner();
   drawCallouts();
+  drawReel();
 }
 
 /** The arrow runs round the knight and jumps out a little as it finds its direction. */
@@ -470,21 +506,22 @@ function drawFloors(turned) {
         // In a fight he faces the knight, who can also come at him from the wall's side.
         const facesLeft = shows === 'death' || shows === 'attack' ? tower.view.playerX < ENEMY_X_POS[p] : p > 1;
         skeleton.setScale(facesLeft ? PLAYER_SCALE : -PLAYER_SCALE, PLAYER_SCALE);
-        node(`coin_${r}_${p}`).setRenderable(coin || lost).setAlpha(lost ? .6 : 1).setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setScale(coinScale(e?.shard));
+        node(`coin_${r}_${p}`).setRenderable(coin || lost).setAlpha(lost ? .6 : 1).setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setScale(e?.kind === 'bonus' ? CHEST_SCALE : coinScale(e?.shard)).setTint(lost && e?.kind === 'bonus' ? 0x707080 : 0xffffff);
         node(`label_${r}_${p}`).setRenderable(label !== '').setPosition(ENEMY_X_POS[p], floorY(floor) + LABEL_Y);
         if (label) {
           setText(`label_${r}_${p}`, label);
           const text = node(`label_${r}_${p}`);
           text.setScale(Math.min(1, LABEL_WIDTH / text.textSize().width));
         }
-        if (coin) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
+        if (e?.kind === 'bonus') node(`coin_${r}_${p}`).setFrame(CHEST);
+        else if (coin) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
         if (lost && e?.shard) node(`coin_${r}_${p}`).setFrame(TIER[e.shard].frames + 'empty.png');
-        const halo = node(`halo_${r}_${p}`).setRenderable(coin && Boolean(e?.shard));
-        if (e?.shard) halo.setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setTint(PRIZE_COLOR[e.shard]);
-      } else if (coin && turned) node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
-      if (coin && e?.shard) {
+        const treasure = e && treasureOf(e), halo = node(`halo_${r}_${p}`).setRenderable(coin && Boolean(treasure));
+        if (treasure) halo.setPosition(ENEMY_X_POS[p], floorY(floor) + CHEST_Y_OFFSET).setTint(treasureColor(treasure));
+      } else if (coin && turned && e?.kind !== 'bonus') node(`coin_${r}_${p}`).setFrame(coinKey(e?.shard));
+      if (coin && e && treasureOf(e)) {
         // It beats faster and larger while he is on its floor, or needs just this one.
-        const hot = playing() && (floor === tower.view.playerFloor || tower.taken[e.shard] === SLOTS - 1);
+        const hot = playing() && (floor === tower.view.playerFloor || (e.shard && tower.taken[e.shard] === SLOTS - 1));
         node(`halo_${r}_${p}`).setScale(HALO_SCALE * (1 + (hot ? .3 : .1) * Math.sin(clock / 1000 * Math.PI * (hot ? 6 : 2))));
       }
     }
@@ -528,7 +565,7 @@ function announceStage() {
   if (now === stage) return;
   stage = now;
   setText('stage', now ? `STAGE ${now}` : '');
-  if (now) banner.show(now, coinsLeft(tower.view)); else banner.hide();
+  if (now) banner.show(now, treasuresLeft(tower.view)); else banner.hide();
 }
 /** @param {string} text @param {number} x @param {number} y in tower units @param {number} tint */
 function callOut(text, x, y, tint) {
@@ -553,6 +590,31 @@ function drawCallouts() {
   setText('close_prize', texts.get(`prize_${tier}`) ?? '');
   close.setScale(1 + 2.7 * t ** 3 + 1.7 * t ** 2);
 }
+/** @param {import('./games/ladder/replay.js').Prize} prize */
+const prizeText = prize => prize.kind === 'times' ? `X${prize.by}` : prize.kind === 'cash' ? formatMoney(winnings(prize.value, tower.bet)) : '';
+/** The places slide past the middle, fading towards the reel's ends; the one it stops on beats. */
+function drawReel() {
+  const group = node('reel').setRenderable(reelAlpha > 0 && reelShown !== null);
+  node('reel_dim').setAlpha(.62 * reelAlpha);
+  if (!reelShown || reelAlpha <= 0) return;
+  group.setAlpha(reelAlpha).setScale(.85 + .15 * reelAlpha);
+  const {places, at, landed} = reelShown, middle = Math.round(at), beat = .5 - .5 * Math.cos(reelLanded / 1000 * Math.PI * 4);
+  for (let i = middle - (REEL_NODES - 1) / 2; i <= middle + (REEL_NODES - 1) / 2; i++) {
+    const k = ((i % REEL_NODES) + REEL_NODES) % REEL_NODES, prize = places[i], off = i - at, won = landed && i === middle;
+    const place = node(`reel_place_${k}`).setRenderable(Boolean(prize) && Math.abs(off) < 2.4);
+    if (!prize) continue;
+    const isCoin = prize.kind === 'coin', text = prizeText(prize), color = isCoin ? PRIZE_COLOR[prize.tier] : prize.kind === 'times' ? CHEST_COLOR : 0xffc83c;
+    place.setPosition(off * REEL_GAP, 0).setAlpha(Math.min(1, Math.max(0, 2 - Math.abs(off))) * (landed && !won ? .35 : 1)).setScale(won ? 1.15 + .15 * beat : 1);
+    node(`reel_halo_${k}`).setTint(color).setAlpha(won || prize.kind !== 'cash' ? 1 : 0);
+    node(`reel_coin_${k}`).setRenderable(isCoin).setFrame(coinKey(isCoin ? prize.tier : 'max'));
+    if (text) setText(`reel_text_${k}`, text);
+    const word = node(`reel_text_${k}`).setRenderable(text !== '');
+    word.setScale(prize.kind === 'times' ? 1.15 : Math.min(1, 190 / word.textSize().width));
+  }
+  const prize = places[middle];
+  setText('reel_caption', !landed ? 'BONUS' : prize.kind === 'coin' ? `${prize.tier.toUpperCase()} COIN`
+    : prize.kind === 'times' ? `WINNINGS ${prizeText(prize)}` : `YOU WIN ${prizeText(prize)}`);
+}
 function drawBanner() {
   const {letters} = banner;
   letters.forEach((l, i) => { if (l.char !== ' ') setText(`banner_${i}`, l.char); });
@@ -569,15 +631,15 @@ function drawBanner() {
     const tier = won[i], on = shown && Boolean(tier), size = banner.coinScale(i), at = (i - (won.length - 1) / 2) * BANNER_COINS_GAP;
     const halo = node(`banner_halo_${i}`).setRenderable(on), coin = node(`banner_coin_${i}`).setRenderable(on);
     if (!on) continue;
-    halo.setPosition(at, BANNER_COINS_Y).setScale(size * 1.15).setTint(PRIZE_COLOR[tier]);
-    coin.setPosition(at, BANNER_COINS_Y).setScale(size * BANNER_COIN * coinScale(tier)).setFrame(coinKey(tier));
+    halo.setPosition(at, BANNER_COINS_Y).setScale(size * 1.15).setTint(treasureColor(tier));
+    coin.setPosition(at, BANNER_COINS_Y).setScale(size * (tier === 'bonus' ? .72 : BANNER_COIN * coinScale(tier))).setFrame(tier === 'bonus' ? CHEST : coinKey(tier));
   }
 }
 function drawHud() {
   // What a tap does now: on to the next stage; or a new round, once he is dead.
   const skips = playing() && !tower.view.playerDead;
   // With nothing left to win on this stage it beats, to be tapped.
-  const beat = skips && !coinsLeft(tower.view).length ? .5 + .5 * Math.sin(clock / 1000 * Math.PI * 3) : 0;
+  const beat = skips && !tower.view.reel && !treasuresLeft(tower.view).length ? .5 + .5 * Math.sin(clock / 1000 * Math.PI * 3) : 0;
   node('skip').setRenderable(skips).setScale(1 + .22 * beat);
   node('roll_icon').setRenderable(!skips);
   node('roll_bet').setRenderable(!skips);
@@ -620,7 +682,7 @@ export function snapshot() {
   if (!scene) return null;
   const {view} = tower;
   return {playing: playing(), floor: view.playerFloor, playerX: view.playerX, cameraOffset: view.cameraOffset, anim: view.playerAnim,
-    dead: view.playerDead, lost: tower.lost.size, taken: TIERS.reduce((n, tier) => n + tower.taken[tier], 0), cash, balance: shownBalance, bet: bet(session), floors: tower.floors, rounds,
+    dead: view.playerDead, lost: tower.lost.size, reel: view.reel ? {at: view.reel.at, landed: view.reel.landed} : null, taken: TIERS.reduce((n, tier) => n + tower.taken[tier], 0), cash, balance: shownBalance, bet: bet(session), floors: tower.floors, rounds,
     lives: hearts.hearts.filter(h => h.full).length, shards: {...coins.shown}};
 }
 export function dispose() {

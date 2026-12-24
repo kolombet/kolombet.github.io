@@ -36,7 +36,7 @@ export function stepBet(s, by) {
 export function play(s) {
   const amount = bet(s);
   if (amount > s.balance) return null;
-  const replay = generateReplay(s.fixedSeed ?? randomInt(s.seeds, 0x7fffffff));
+  const replay = generateReplay(s.fixedSeed ?? randomInt(s.seeds, 0x7fffffff), true);
   const payout = winnings(replay.finalScore, amount);
   s.balance += payout - amount;
   return {replay, bet: amount, payout};
