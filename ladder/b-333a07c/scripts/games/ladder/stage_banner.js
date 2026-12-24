@@ -1,11 +1,15 @@
 // @ts-check
-// STAGE 2, in the middle of the screen: the letters drop in one after another, bounce, wait, and fall out again.
+// STAGE 2, in the middle of the screen: the letters drop in one after another, bounce, wait, and fall out again. Under it the
+// jackpot coins there are to win on the stage pop up.
 // Pure motion, no drawing: `letters` says where each is, from its place in the word.
 
 /** @typedef {{char: string, y: number, rotation: number, alpha: number}} Letter */
 /** The longest text: STAGE and three digits. */
 export const MAX_LETTERS = 9;
-const STAGGER_MS = 55, DROP_MS = 520, DROP = 900, HOLD_MS = 1500, LEAVE_MS = 260, LEAVE = 420, TILT = .5;
+const STAGGER_MS = 55, DROP_MS = 520, DROP = 900, HOLD_MS = 2000, LEAVE_MS = 260, LEAVE = 420, TILT = .5;
+const COINS_MS = 650, COIN_STAGGER_MS = 110, COIN_MS = 260;
+/** The most coins shown; a stage has sixteen places, but seldom three coins. */
+export const MAX_COINS = 8;
 
 /** @param {number} t 0..1 */
 function bounceOut(t) {
@@ -17,6 +21,8 @@ function bounceOut(t) {
 export function createStageBanner() {
   /** @type {Letter[]} */
   let letters = [];
+  /** @type {import('./round_runner.js').Treasure[]} */
+  let coins = [];
   let elapsed = 0;
   const place = () => letters.forEach((letter, i) => {
     const drop = Math.min(1, Math.max(0, (elapsed - i * STAGGER_MS) / DROP_MS));
@@ -28,8 +34,15 @@ export function createStageBanner() {
   return {
     /** Nothing when the banner is away. */
     get letters() { return letters; },
-    /** @param {number} stage */
-    show(stage) {
+    get coins() { return coins; },
+    /** How large coin `i` is, 1 at rest. @param {number} i */
+    coinScale(i) {
+      const t = Math.min(1, Math.max(0, (elapsed - COINS_MS - i * COIN_STAGGER_MS) / COIN_MS)), over = t - 1;
+      return (1 + 2.7 * over ** 3 + 1.7 * over ** 2) * (1 - Math.min(1, Math.max(0, (elapsed - HOLD_MS) / LEAVE_MS)));
+    },
+    /** @param {number} stage @param {import('./round_runner.js').Treasure[]} won what there is to win */
+    show(stage, won) {
+      coins = won.slice(0, MAX_COINS);
       letters = [...`STAGE ${stage}`].slice(0, MAX_LETTERS).map(char => ({char, y: 0, rotation: 0, alpha: 0}));
       elapsed = 0;
       place();

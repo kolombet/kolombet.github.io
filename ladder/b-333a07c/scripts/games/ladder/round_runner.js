@@ -4,7 +4,7 @@
 //
 // The original awaits promises. Here the script is a generator that yields once per frame, so a round depends on the
 // dt sequence alone, not on when a host runs its microtasks. tests/test_ladder.mjs replays the original's frames.
-import {initialLine, stepLine} from './replay.js';
+import {initialLine, REEL_STOP, stepLine} from './replay.js';
 
 /** @typedef {import('./replay.js').Floor} Floor */
 /** @typedef {import('./replay.js').Step} Step */
@@ -27,6 +27,9 @@ export const PLAYER_DEATH_MS = 4000;
 /** The camera stands still while he climbs this many floors, then goes up by as many: his floor becomes the lowest. */
 export const PAGE_FLOORS = 4;
 const PAGE_MS = 900;
+/** A bonus reel, over the middle of the tower: how long it takes to open, to turn, and to show where it stopped. */
+export const REEL_Y = -110;
+const REEL_OPEN_MS = 450, REEL_SPIN_MS = 3000, REEL_SHOW_MS = 1500;
 const CAMERA_START_FLOOR = 3; // the original's camera: from here on it follows every floor
 const SPEED = 3, CLIMB_SPEED = 2 * SPEED, WALK_SPEED = 90 * SPEED * 1.3;
 const ENEMY_WIDTH = 60, ENEMY_PIVOT_LEFT = 30, PLAYER_2_ENEMY_DIST = 40;
@@ -43,7 +46,7 @@ const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
 /**
  * @typedef {object} Entity
  * @property {number} id @property {number} floor @property {number} pos 0..3, left to right
- * @property {'monster' | 'money' | 'shard'} kind @property {number} value a money chest's score @property {boolean} consumed
+ * @property {'monster' | 'money' | 'shard' | 'bonus'} kind @property {number} value a money chest's score @property {boolean} consumed
  * @property {boolean} striking a monster, swinging at the knight @property {boolean} dying @property {Tier} [shard]
  */
 /** @typedef {'idle' | 'walk' | 'climb' | 'swing'} PlayerAnim */
@@ -55,10 +58,13 @@ const DEATH_THROW_BY_SLOT = [.85, .3, .3, .85];
  * @property {number} playerDeadDir the throw: its sign the direction, its size the strength
  * @property {number} page the lowest floor the camera shows, or is on its way to
  * @property {number} currentFloor @property {number} cameraOffset @property {Entity[]} entities @property {Compass} compass
+ * @property {Reel | null} reel a bonus chest's, while it is open
  */
+/** @typedef {Tier | 'bonus'} Treasure what a stage is worth watching for */
+/** @typedef {{places: import('./replay.js').Prize[], at: number, landed: boolean}} Reel `at` the place in the middle, and parts of one */
 /** @typedef {{shown: boolean, landed: boolean, angle: number}} Compass where he goes next: 0 up, a quarter turn right, minus one left */
 /** @typedef {{lives: number, cash: number, jackpots: import('./replay.js').Jackpots}} Hud */
-/** @typedef {{tier: Tier, x: number, y: number, scale: number}} CoinFlight in screen units */
+/** @typedef {{tier: Tier, x: number, y: number, scale: number, fromReel?: boolean}} CoinFlight in screen units */
 /**
  * @typedef {object} Host
  * @property {(hud: Hud) => void} setHud @property {(line: string) => void} [log]
@@ -81,6 +87,7 @@ export function buildEntities(floors) {
     /** @type {Entity} */
     const e = {id: c.cellId, floor: f.floorIndex, pos: outcomeToPos(c.position), kind: 'monster', value: 0, consumed: false, striking: false, dying: false};
     if (c.chestType === 'money') { e.kind = 'money'; e.value = c.value ?? 0; }
+    if (c.chestType === 'bonus') e.kind = 'bonus';
     if (c.chestType === 'shard') { e.kind = 'shard'; e.shard = c.shard; }
     return e;
   }));
@@ -89,7 +96,7 @@ export function buildEntities(floors) {
 /** @param {Entity[]} entities @returns {View} */
 export const createView = entities => ({playerX: PLAYER_LADDER_X, playerY: PLAYER_BASE_Y, playerScaleX: PLAYER_SCALE,
   playerAnim: 'idle', playerAnimSerial: 0, playerFloor: 0, playerDead: false, playerDeadDir: 1, currentFloor: 0,
-  page: 0, cameraOffset: 0, entities, compass: {shown: false, landed: false, angle: 0}});
+  page: 0, cameraOffset: 0, entities, compass: {shown: false, landed: false, angle: 0}, reel: null});
 
 /** @param {number} ms @returns {Script} */
 function* delay(ms) {
@@ -183,10 +190,32 @@ export function createRound(view, replay, host, originalCamera = false) {
     yield* delay(200 / SPEED);
     animate('idle');
   }
+  /** What he wins counts once the reel has stopped. @param {Step} step @returns {Script} */
+  function* spinReel(step) {
+    const places = step.event?.reel ?? [], prize = places[REEL_STOP];
+    /** @type {Reel} */
+    const reel = {places, at: 1, landed: false};
+    view.reel = reel;
+    yield* delay(REEL_OPEN_MS);
+    yield* tween(0, 1, REEL_SPIN_MS, t => { reel.at = REEL_STOP - (REEL_STOP - 1) * (1 - t) ** 3; });
+    reel.at = REEL_STOP;
+    reel.landed = true;
+    if (prize.kind === 'coin') host.coinFlight({tier: prize.tier, x: 0, y: REEL_Y, scale: 1.7, fromReel: true});
+    sync(step);
+    yield* delay(REEL_SHOW_MS);
+    view.reel = null;
+  }
   /** @param {Entity} chest @param {Step} step @returns {Script} */
   function* collect(chest, step) {
     animate('swing');
     yield* delay(800 / SPEED);
+    if (chest.kind === 'bonus') {
+      chest.consumed = true;
+      yield* delay(400 / SPEED);
+      animate('idle');
+      yield* spinReel(step);
+      return;
+    }
     sync(step);
     chest.consumed = true;
     const x = ENEMY_X_POS[chest.pos], y = floorY(chest.floor) + CHEST_Y_OFFSET;
@@ -246,3 +275,32 @@ export function createRound(view, replay, host, originalCamera = false) {
   }};
   return round;
 }
+
+/** Up to `times` steps at once, no further than to the next stage's first moment, a bonus reel or the knight's death.
+ * @param {View} view @param {number} times @param {() => void} step @returns {boolean} whether it can go on like this */
+export function fastForward(view, times, step) {
+  const {page, playerDead, reel} = view;
+  while (times-- > 0) {
+    step();
+    if (view.page !== page || view.playerDead !== playerDead || (view.reel && !reel)) return false;
+  }
+  return true;
+}
+
+/** The jackpot coins and bonus chests still to be won on the stage he is on: on the floors it began with, from his own up.
+ * @param {View} view @returns {Treasure[]} from the lowest */
+export function treasuresLeft(view) {
+  /** @type {Treasure[]} */
+  const left = [];
+  for (const e of view.entities) {
+    const treasure = treasureOf(e);
+    if (treasure && !e.consumed && e.floor >= view.playerFloor && e.floor < view.page + PAGE_FLOORS) left.push(treasure);
+  }
+  return left;
+}
+
+/** @param {Entity} e @returns {Treasure | undefined} */
+export const treasureOf = e => e.kind === 'bonus' ? 'bonus' : e.shard;
+/** Whether a jackpot coin or a bonus chest has got away: he is climbing off its floor, has left it, or died there. @param {View} view @param {Entity} e */
+export const gotAway = (view, e) => Boolean(treasureOf(e)) && !e.consumed
+  && (e.floor < view.playerFloor || (e.floor === view.playerFloor && (view.playerDead || view.playerAnim === 'climb')));
